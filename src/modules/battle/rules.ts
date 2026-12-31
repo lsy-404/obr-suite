@@ -3,7 +3,7 @@ import { check, evaluate, test, type Scope } from "./expr";
 import { ABILITIES, RULES_KEY, type Ability, type Action, type Cost, type Unit } from "./types";
 import { DICE } from "./roll";
 
-export type HookEvent = "attack.before" | "attack.hit" | "damage.before" | "save.before" | "move.before" | "turn.start" | "turn.end";
+export type HookEvent = "attack.before" | "attack.hit" | "damage.before" | "save.before" | "check.before" | "move.before" | "turn.start" | "turn.end";
 export type EffectOp = "advantage" | "disadvantage" | "bonus" | "ac" | "crit" | "fail" | "block" | "damage" | "multiply" | "speed" | "addStatus" | "removeStatus" | "heal" | "log" | "attack" | "succeed";
 export interface Effect {
   op: EffectOp; value?: string; type?: string; to?: "attacker" | "target" | "self"; reason?: string; rounds?: number;
@@ -60,6 +60,9 @@ export const corePlugin: RulePlugin = {
     { on: "save.before", when: "ability == 'dex' && target.dodge", do: [{ op: "advantage", reason: "回避" }] },
     { on: "save.before", when: "ability == 'dex' && cover == 'half'", do: [{ op: "bonus", value: "2", reason: "半身掩护" }] },
     { on: "save.before", when: "ability == 'dex' && cover == 'three'", do: [{ op: "bonus", value: "5", reason: "四分之三掩护" }] },
+    { on: "check.before", when: any("self", "中毒", "恐慌", "劣势"), do: [{ op: "disadvantage", reason: "自身状态" }] },
+    { on: "check.before", when: any("self", "优势", "受助"), do: [{ op: "advantage", reason: "自身状态" }] },
+    { on: "check.before", when: "has(self,'神导术')", do: [{ op: "bonus", value: "1d4", reason: "神导术" }] },
     { on: "damage.before", when: "has(target,'石化')", do: [{ op: "multiply", value: "0.5", reason: "石化" }] },
     { on: "move.before", when: any("self", "束缚", "受擒", "麻痹", "眩晕", "震慑", "昏迷", "石化"), do: [{ op: "speed", value: "0", reason: "无法移动" }] },
     { on: "attack.before", when: "has(target,'护盾术')", do: [{ op: "ac", value: "5", reason: "护盾术" }] },
@@ -87,7 +90,7 @@ export const samplePlugins: RulePlugin[] = [
   { id: "thorns", name: "荆棘护甲", version: "1.0.0", desc: "带有「荆棘」状态的单位被近战命中后，询问是否让攻击者受到 1d6 穿刺伤害。", statuses: [{ id: "thorns", name: "荆棘", color: "#5d8a3c" }], reactions: [{ id: "thorns", name: "荆棘", on: "damage.after", when: "isTarget && isFoe && byAttack && distance <= 5 && has(self,'荆棘')", cost: "free", do: [{ op: "damage", value: "1d6", type: "穿刺" }] }] },
 ];
 
-const EVENTS: HookEvent[] = ["attack.before", "attack.hit", "damage.before", "save.before", "move.before", "turn.start", "turn.end"];
+const EVENTS: HookEvent[] = ["attack.before", "attack.hit", "damage.before", "save.before", "check.before", "move.before", "turn.start", "turn.end"];
 const OPS: EffectOp[] = ["advantage", "disadvantage", "bonus", "ac", "crit", "fail", "block", "damage", "multiply", "speed", "addStatus", "removeStatus", "heal", "log", "attack", "succeed"];
 const TRIGGERS: Trigger[] = ["move.leave", "spell.cast", "attack.hit", "attack.miss", "save.failed", "damage.before", "damage.after", "turn.start", "turn.end"];
 const COSTS: Cost[] = ["action", "bonus", "reaction", "free"];

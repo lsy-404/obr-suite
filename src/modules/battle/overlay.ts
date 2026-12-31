@@ -7,6 +7,8 @@ export interface Drawing {
   /** Part of the path past the movement budget. */
   over?: Vec2[];
   area?: Vec2[];
+  /** Outlines of the cells still within reach. */
+  reach?: Vec2[][];
   rings?: { unit: Unit; color: string }[];
   label?: { at: Vec2; text: string; color: string };
 }
@@ -18,6 +20,8 @@ let drawn = new Set<string>(), queue: Promise<void> = Promise.resolve();
 function items(d: Drawing, dpi: number): Item[] {
   const out: Item[] = [], line = (name: string, points: Vec2[], color: string) => buildCurve().id(id(name)).name(name).layer("POINTER").disableHit(true).locked(true)
     .points(points).tension(0).closed(false).fillOpacity(0).strokeColor(color).strokeOpacity(0.95).strokeWidth(dpi / 18).strokeDash([dpi / 9, dpi / 9]).build();
+  d.reach?.forEach((points, i) => out.push(buildCurve().id(id(`reach-${i}`)).name("reach").layer("POINTER").disableHit(true).locked(true).points(points).tension(0).closed(true)
+    .fillColor(GOLD).fillOpacity(0.07).strokeColor(GOLD).strokeOpacity(0.55).strokeWidth(dpi / 45).build()));
   if (d.area) out.push(buildCurve().id(id("area")).name("area").layer("POINTER").disableHit(true).locked(true).points(d.area).tension(0).closed(true)
     .fillColor(RED).fillOpacity(0.22).strokeColor(RED).strokeOpacity(0.9).strokeWidth(dpi / 40).build());
   if (d.path && d.path.length > 1) out.push(line("path", d.path, GOLD));

@@ -12,6 +12,7 @@ import { openTerm } from "../glossary";
 import { itemAction } from "./actions";
 import { bagsLinked, consume, openBags, ownBag } from "./bags";
 import { speedOf, spent } from "./combat";
+import { Art } from "./art";
 import { actionGlyph } from "./glyph-map";
 import { decksOf, isPassive, keyed, moveTo, ownerOf, readLayout, readLock, saveLayout, saveLock, type Deck, type Entry, type Layout, type Spot } from "./hotbar";
 import { Glyph } from "./icons";
@@ -75,6 +76,7 @@ function useWidth(ref: { current: HTMLElement | null }, on: unknown): number {
 function Bar({ gm }: { gm: boolean }) {
   const state = useBarState(), shown = useUnit(state?.unitId ?? null), unit = shown?.unit, owner = unit ? ownerOf(unit) : "";
   const [layout, setLayout] = useState<Layout>(() => readLayout("")), [view, setView] = useState<View>("all"), [filter, setFilter] = useState<Filter>({}), [locked, setLocked] = useState(readLock), [linked, setLinked] = useState(false);
+  const [lit, setLit] = useState<Action | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null), [spot, setSpot] = useState<Spot | null>(null), [split, setSplit] = useState<{ common: number; item: number } | null>(null);
   const grip = useRef<HTMLDivElement>(null), mid = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null), moved = useRef(false), timer = useRef(0), docs = useMemo(openBags, []);
   const width = useWidth(mid, !unit), rows = barRows(), phone = innerWidth < PHONE;
@@ -113,8 +115,9 @@ function Bar({ gm }: { gm: boolean }) {
   };
   const passes = (a: Action) => (!filter.cost || a.cost === filter.cost) && (filter.level === undefined || a.group === "spell" && (filter.level ? !!a.level && a.level <= filter.level : !a.level));
 
-  const point = (el: HTMLElement | null, make: (x: number) => Tip) => {
+  const point = (el: HTMLElement | null, make: (x: number) => Tip, about?: Action) => {
     clearTimeout(timer.current);
+    setLit(el && about ? about : null);
     if (!el) { timer.current = window.setTimeout(() => send({ kind: "tip", tip: null }), 90); return; }
     const box = el.getBoundingClientRect();
     timer.current = window.setTimeout(() => send({ kind: "tip", tip: make(box.left + box.width / 2) }), 160);
@@ -202,13 +205,13 @@ function Bar({ gm }: { gm: boolean }) {
     el.addEventListener("pointermove", move); el.addEventListener("lostpointercapture", end);
   };
 
-  const face = (entry: Entry) => { const [icon, color] = actionGlyph(entry.action); return <span class="tile" style={{ "--c": color } as any}><Glyph name={icon} color={color} /></span>; };
+  const face = (entry: Entry) => { const [icon, color] = actionGlyph(entry.action); return <span class="tile" style={{ "--c": color } as any}><Art name={entry.action.name} english={entry.action.english} icon={icon} color={color} /></span>; };
   const cell = (entry: Entry | undefined, index: number, deck?: Deck | "custom") => {
     const over = spot && "deck" in spot && spot.deck === deck && spot.index === index, data = deck ? { "data-deck": deck, "data-index": index } : {};
     if (!entry) return <span key={`empty${index}`} class={`slot hollow${over ? " over" : ""}`} {...data} />;
     const a = entry.action, block = why(a), rank = rankOf(a);
     return <button ref={holdStill} key={deck === "custom" ? `${index}` : entry.key} {...data} aria-label={a.name} aria-disabled={!!block} class={`slot${state.aim === a.id ? " on" : ""}${block ? " out" : ""}${over ? " over" : ""}${drag?.entry.key === entry.key ? " held" : ""}`}
-      onPointerDown={e => grab(e, entry, deck === "custom" ? index : null)} onPointerEnter={e => { if (e.pointerType === "mouse" && !drag) point(e.currentTarget, about(a)); }} onPointerLeave={() => point(null, about(a))} onFocus={e => { if (e.currentTarget.matches(":focus-visible")) point(e.currentTarget, about(a)); }} onBlur={() => point(null, about(a))}
+      onPointerDown={e => grab(e, entry, deck === "custom" ? index : null)} onPointerEnter={e => { if (e.pointerType === "mouse" && !drag) point(e.currentTarget, about(a), a); }} onPointerLeave={() => point(null, about(a))} onFocus={e => { if (e.currentTarget.matches(":focus-visible")) point(e.currentTarget, about(a), a); }} onBlur={() => point(null, about(a))}
       onContextMenu={e => { e.preventDefault(); if (!moved.current) { hide(); openTerm(a.name); } }} onClick={() => use(a)}>
       {face(entry)}{a.cost !== "free" && <i class={`gem ${a.cost}`} />}{a.level ? <em class={rank && rank.level > a.level ? "up" : ""}>{ROMAN[rank && rank.level > a.level ? rank.level : a.level]}</em> : null}{entry.count && entry.count > 1 ? <b>{entry.count}</b> : null}
     </button>;
@@ -241,13 +244,14 @@ function Bar({ gm }: { gm: boolean }) {
   const sheet = (x: number): Tip => ({ x, sheet: {
     name: unit.name, image: unit.image, note: [card?.identity?.race?.name, classes, (card?.classes ?? []).map((c: any) => c?.subclass).filter(Boolean).join("、")].filter(Boolean).join(" · ") || (unit.side === "party" ? "同伴" : "敌人"),
     hp: unit.hp, maxHp: unit.maxHp, tempHp: unit.tempHp, abilities: unit.abilities, saves: unit.saves, statuses: unit.statuses,
-    facts: [["护甲等级", `${unit.ac}`], ["速度", `${speed} 尺`], ["法术豁免 DC", pool.length || unit.dc > 10 ? `${unit.dc}` : ""], ["被动察觉", `${unit.perception + 10}`], ["每动作攻击", unit.attacks > 1 ? `${unit.attacks} 次` : ""], ["抗性", unit.resist.join("、")], ["免疫", unit.immune.join("、")], ["易伤", unit.vulnerable.join("、")]].filter(f => f[1]) as [string, string][],
+    facts: [["护甲等级", `${unit.ac}`], ["速度", `${speed} 尺`], ["法术豁免 DC", pool.length || unit.dc > 10 ? `${unit.dc}` : ""], ["被动察觉", `${unit.perception + 10}`], ["负重", unit.load ? `${Math.round(unit.load.weight)}/${unit.load.max} 磅` : ""], ["每动作攻击", unit.attacks > 1 ? `${unit.attacks} 次` : ""], ["抗性", unit.resist.join("、")], ["免疫", unit.immune.join("、")], ["易伤", unit.vulnerable.join("、")]].filter(f => f[1]) as [string, string][],
   } });
   const extras = readResources(unit.item).filter(r => r.max > 0 && !r.unlimited && !pool.some(s => slotResource([r], s.level)));
   const levels = aimed?.level ? pool.filter(s => s.level >= aimed.level! && s.current > 0) : [];
+  const step = Math.min(left, state.move ?? 0), using = aimed?.level ? pool.find(s => s.level === (state.level ?? aimed.level)) : undefined, over = !!unit.load && unit.load.weight > unit.load.max;
   const views = VIEWS.filter(([v]) => v === "all" || v === "custom" || entries.some(e => inView[v](e.action)));
 
-  return <div class={`bar${drag ? " dragging" : ""}`} ref={root}>
+  return <div class={`bar${drag ? " dragging" : ""}${rows === 1 ? " low" : ""}`} ref={root}>
     <div class="frame" />
     <div class="grip" ref={grip} title="拖动移动战斗栏" />
     <div class="who">
@@ -268,18 +272,19 @@ function Bar({ gm }: { gm: boolean }) {
     <div class="band">
       {state.waiting ? <div class="target"><Glyph name="hourglass" /><b>等待反应…</b></div> : aimed && !drag ? <div class="aim">
         {levels.length > 1 && <div class="ups" role="group" aria-label="施法环阶">{levels.map(s => <button key={s.level} class={(state.level ?? aimed.level) === s.level ? "on" : ""} aria-label={`以 ${s.level} 环施放`} onClick={() => send({ kind: "aim", unitId: unit.id, action: aimed, level: s.level })}>{ROMAN[s.level]}</button>)}</div>}
+        {aimed.cost !== "free" && <i class={`gem big ${aimed.cost} spend`} title={`消耗${COSTS[aimed.cost]}`} />}{using && <span class="pips" title={`消耗 ${using.level} 环法术位`}>{Array.from({ length: using.max }, (_, i) => <i key={i} class={i === using.current - 1 ? "spend" : i < using.current ? "" : "off"} />)}</span>}
         <b class="gold">{aimed.name}</b>{state.target ? <TargetLine target={state.target} /> : <span>选择目标</span>}
         <button class="cut" aria-label="取消" title="取消 (Esc)" onClick={() => send({ kind: "cancel" })}>×</button>
       </div> : <>
         {(["action", "bonus", "reaction"] as const).map(k => { const off = unit.turn[k] && !(k === "action" && unit.turn.attacks); return <button key={k} class={`res${filter.cost === k ? " on" : ""}`} aria-label={COSTS[k]} aria-pressed={filter.cost === k} title={`${COSTS[k]}${off ? "已用" : ""}\n点击筛选，右键切换已用`}
-          onClick={() => setFilter(filter.cost === k ? {} : { cost: k })} onContextMenu={e => { e.preventDefault(); send({ kind: "turn", unitId: unit.id, patch: { [k]: !unit.turn[k], ...(k === "action" && { attacks: 0 }) } }); }}><i class={`gem big ${k}${off ? " used" : ""}`} /></button>; })}
+          onClick={() => setFilter(filter.cost === k ? {} : { cost: k })} onContextMenu={e => { e.preventDefault(); send({ kind: "turn", unitId: unit.id, patch: { [k]: !unit.turn[k], ...(k === "action" && { attacks: 0 }) } }); }}><i class={`gem big ${k}${off ? " used" : lit?.cost === k ? " spend" : ""}`} /></button>; })}
         {pool.length > 0 && <hr />}
-        {pool.map(s => <button key={s.level} class={`res${filter.level === s.level ? " on" : ""}`} aria-label={`${s.level} 环，剩余 ${s.current}/${s.max}`} title={`${s.level} 环法术位 ${s.current}/${s.max}`} onClick={() => setFilter(filter.level === s.level ? {} : { level: s.level })}><em class="serif">{ROMAN[s.level]}</em><span class="pips">{Array.from({ length: s.max }, (_, i) => <i key={i} class={i < s.current ? "" : "off"} />)}</span></button>)}
+        {pool.map(s => <button key={s.level} class={`res${filter.level === s.level ? " on" : ""}`} aria-label={`${s.level} 环，剩余 ${s.current}/${s.max}`} title={`${s.level} 环法术位 ${s.current}/${s.max}`} onClick={() => setFilter(filter.level === s.level ? {} : { level: s.level })}><em class="serif">{ROMAN[s.level]}</em><span class="pips">{Array.from({ length: s.max }, (_, i) => <i key={i} class={i >= s.current ? "off" : i === s.current - 1 && lit && rankOf(lit)?.level === s.level ? "spend" : ""} />)}</span></button>)}
         {extras.length > 0 && <hr />}
         {extras.slice(0, 3).map(r => <span key={r.id} class="res extra" title={`${r.name} ${r.current}/${r.max}`}><u>{r.name}</u>{r.current}/{r.max}</span>)}
       </>}
     </div>
-    <div class="steps" title="移动力"><i style={{ width: `${speed ? left / speed * 100 : 0}%` }} /><span><Glyph name="walking-boot" />{Math.round(left)}/{speed} 尺</span></div>
+    <div class="steps" title="移动力"><i style={{ width: `${speed ? left / speed * 100 : 0}%` }} />{state.inCombat && step > 0 && <i class="spend" style={{ left: `${(left - step) / speed * 100}%`, width: `${step / speed * 100}%` }} />}<span><Glyph name="walking-boot" />{state.move ? `移动 ${Math.round(state.move)} 尺${state.inCombat ? `，剩 ${Math.round(left - step)}/${speed}` : ""}` : `${Math.round(left)}/${speed} 尺`}</span></div>
     <div class={`mid${view === "spell" && !filtered ? " wide" : ""}`} ref={mid} style={{ "--tall": `${rows * CELL - GAP}px` } as any} onWheel={e => { if (view === "spell" && !filtered) e.currentTarget.scrollLeft += e.deltaY || e.deltaX; }}>{body()}</div>
     <div class="foot-row">
       <nav role="tablist" aria-label="类型">{views.map(([v, name, icon]) => <button key={v} role="tab" data-view={v} aria-selected={view === v} class={view === v ? "on" : ""} onClick={() => { setView(v); setFilter({}); }}><Glyph name={icon} /><span>{name}</span></button>)}</nav>
@@ -294,9 +299,12 @@ function Bar({ gm }: { gm: boolean }) {
       <button class="end serif" disabled={state.inCombat && !mine} aria-label={state.inCombat ? "结束回合" : "移动与攻击"} onClick={() => send(state.inCombat ? { kind: "end-turn" } : { kind: "tool" })}>{state.inCombat ? <span>结束<br />回合</span> : <Glyph name="walking-boot" />}</button>
       <div class="tools">
         <button class={state.tool ? "on" : ""} title="移动与攻击 (Y)" aria-label={state.inCombat ? "移动与攻击" : "战斗工具"} onClick={() => send({ kind: "tool" })}><Glyph name="crosshair" /></button>
-        <button title="背包" aria-label="背包" onClick={() => send({ kind: "panel", panel: "bag" })}><Glyph name="knapsack" /></button>
+        <button class={over ? "alarm" : ""} title={over ? "背包（超重）" : "背包"} aria-label="背包" onClick={() => send({ kind: "panel", panel: "bag" })}><Glyph name="knapsack" /></button>
+        {unit.card && <button title="法表" aria-label="法表" onClick={() => send({ kind: "panel", panel: "spells" })}><Glyph name="spell-book" /></button>}
+        <button title="检定" aria-label="检定" onClick={() => send({ kind: "panel", panel: "check" })}><Glyph name="dice-twenty-faces-twenty" /></button>
         <button title="战斗记录" aria-label="战斗记录" onClick={() => send({ kind: "panel", panel: "log" })}><Glyph name="tied-scroll" /></button>
         {gm && <button title="造成伤害" aria-label="造成伤害" onClick={() => send({ kind: "panel", panel: "damage" })}><Glyph name="fire-bomb" /></button>}
+        {gm && <button title="主持人" aria-label="主持人" onClick={() => send({ kind: "panel", panel: "master" })}><Glyph name="crown" /></button>}
       </div>
     </div>
     <div class="edge" role="separator" aria-label="调整战斗栏宽度" title="拖动调整宽度" onPointerDown={e => void stretch(e)} />

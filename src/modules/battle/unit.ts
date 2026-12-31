@@ -8,6 +8,8 @@ import { attacksPerAction, cardActions, cardDefenses, commonActions, monsterActi
 import { footprint } from "./geometry";
 import { ABILITIES, TURN_KEY, type Ability, type Status, type Turn, type Unit } from "./types";
 import type { Rules } from "./rules";
+import { skillsOf } from "./checks";
+import { carried } from "./gear";
 
 const SLUG_KEY = "com.bestiary/slug", MONSTERS_KEY = "com.bestiary/monsters";
 
@@ -31,7 +33,7 @@ export async function readWorld(): Promise<World> {
 
 const plainName = (name: string) => name.replace(/[^\p{L}\p{N}\s()（）·-]/gu, "").trim();
 
-function catalog(world: World, rules: Rules): Map<string, Status> {
+export function catalog(world: World, rules: Rules): Map<string, Status> {
   const scene = world.metadata[SCENE_BUFF_CATALOG_KEY];
   const rows = [...DEFAULT_BUFFS, ...rules.statuses, ...(Array.isArray(scene) ? scene : Array.isArray(scene?.buffs) ? scene.buffs : [])];
   return new Map(rows.filter(b => typeof b?.id === "string").map(b => [b.id, { id: b.id, name: plainName(String(b.name ?? b.id)), color: b.color ?? "#888888", rounds: b.rounds }]));
@@ -56,6 +58,7 @@ export async function loadUnit(item: Item, world: World, rules: Rules): Promise<
     const own = card ? card.abilities?.[a]?.save?.bonus : raw?.save?.[a] && Number(String(raw.save[a]).replace(/\s/g, ""));
     return [a, Number.isFinite(own) ? own : modifier(abilities[a])];
   })) as Record<Ability, number>;
+  const load = card ? carried(card) : null;
   const walk = raw?.speed?.walk, hp = stats.health ?? card?.core_stats?.hp?.current ?? raw?.hp?.average ?? null, turn = meta[TURN_KEY] as Turn | undefined;
   return {
     id: item.id, item, ...footprint(item, world.dpi), image: (item as any).image?.url ?? "",
@@ -63,12 +66,12 @@ export async function loadUnit(item: Item, world: World, rules: Rules): Promise<
     side: cardId || world.players.has(item.createdUserId) ? "party" : "foe",
     hp, maxHp: stats["max health"] ?? card?.core_stats?.hp?.max ?? raw?.hp?.average ?? hp ?? 0, tempHp: stats["temporary health"] ?? 0,
     ac: stats["armor class"] ?? card?.core_stats?.ac ?? 10,
-    speed: Number(card?.core_stats?.speed) || Number(typeof walk === "object" ? walk?.number : walk) || 30,
+    speed: Math.min(load && load.weight > load.max ? 5 : Infinity, Number(card?.core_stats?.speed) || Number(typeof walk === "object" ? walk?.number : walk) || 30),
     abilities, saves, ...(card ? cardDefenses(card) : monsterDefenses(raw)),
     statuses: (Array.isArray(meta[STATUS_BUFFS_KEY]) ? meta[STATUS_BUFFS_KEY] as string[] : []).map(id => ({ ...(known.get(id) ?? { id, name: plainName(id), color: "#888888" }), rounds: Number(rounds[id]) || undefined })),
     actions: [...(card ? cardActions(card) : monsterActions(raw)), ...commonActions, ...rules.actions],
     attacks: attacksPerAction(card, raw), turn: { moved: 0, ...(turn && typeof turn === "object" ? turn : {}) },
-    dc: Number(card?.spellcasting?.save_dc) || monsterSpellDc(raw) || 10, perception: (Number(card?.core_stats?.passive_perception ?? raw?.passive) || 10 + modifier(abilities.wis)) - 10, cardId, card, secret: !item.visible || !!stats.hide,
+    dc: Number(card?.spellcasting?.save_dc) || monsterSpellDc(raw) || 10, perception: (Number(card?.core_stats?.passive_perception ?? raw?.passive) || 10 + modifier(abilities.wis)) - 10, cardId, card, secret: !item.visible || !!stats.hide, skills: skillsOf(card, raw, abilities), load,
   };
 }
 

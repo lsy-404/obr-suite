@@ -2,6 +2,7 @@ import OBR from "@owlbear-rodeo/sdk";
 import { render } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { textColorFor } from "../statusTracker/types";
+import { Art } from "./art";
 import { actionGlyph, ELEMENT } from "./glyph-map";
 import { Glyph } from "./icons";
 import { useReady } from "./page";
@@ -35,7 +36,7 @@ function ActionCard({ action: a, level, why }: { action: Action; level?: number;
     ...(a.concentration ? [["concentration-orb", "专注"] as [string, string]] : []),
   ];
   return <>
-    <header><div class="tile" style={{ "--c": color } as any}><Glyph name={icon} color={color} /></div>
+    <header><div class="tile" style={{ "--c": color } as any}><Art name={a.name} english={a.english} icon={icon} color={color} /></div>
       <div><h1 class="serif">{a.name}</h1><p>{a.group === "spell" ? [a.level ? `${a.level} 环` : "戏法", a.school].filter(Boolean).join(" ") : KIND[a.group]}</p></div></header>
     {(damage.length > 0 || heal) && <div class="harm"><b class={heal ? "good" : ""}>{span(heal || damage.map(d => d.dice))} {heal ? "治疗" : "伤害"}</b>
       {heal ? <span style={{ color: "#8fe08a" }}><Glyph name="healing" />{heal.join("+")}</span> : damage.map((d, i) => { const e = ELEMENT[d.type]; return <span key={i} style={{ color: e?.[1] }}>{e && <Glyph name={e[0]} />}{d.dice} {d.type}</span>; })}</div>}

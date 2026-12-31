@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@owlbear-rodeo/sdk": "^3.1.0",
+    "fflate": "^0.8.4",
     "hono": "^5.0.7",
     "openid-client": "^6.9.1",
     "preact": "^10.29.1",

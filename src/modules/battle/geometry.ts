@@ -95,6 +95,47 @@ export function measure(points: Vec2[], field: Field, rules: Rules): number {
   return cells * field.feet;
 }
 
+/** Outlines of every cell the unit can still reach. */
+export function reachable(unit: Unit, feet: number, units: Unit[], field: Field, rules: Rules): Vec2[][] {
+  const { dpi } = field, span = Math.min(24, Math.floor(feet / field.feet)), others = units.filter(u => u.id !== unit.id && u.hp !== 0), start = snap(unit, unit.center, field);
+  if (span < 1) return [];
+  const origin = lattice(unit, dpi), base = cellOf(start, dpi, origin), name = (x: number, y: number) => `${x},${y}`;
+  const blocked = new Set(others.filter(u => u.side !== unit.side).flatMap(u => cells(unit, u, field))), taken = new Set(others.flatMap(u => cells(unit, u, field)));
+  const at = (x: number, y: number) => ({ x: origin.x + x * dpi, y: origin.y + y * dpi }), rough = (p: Vec2) => field.rough.some(r => Math.hypot(r.center.x - p.x, r.center.y - p.y) <= r.radius);
+  const best = new Map([[`${name(base.cx, base.cy)},0`, 0]]), rings: [number, number, number][][] = [[[base.cx, base.cy, 0]]], found = new Set([name(base.cx, base.cy)]);
+  for (let cost = 0; cost <= span; cost++) for (const [x, y, odd] of rings[cost] ?? []) {
+    if (best.get(`${name(x, y)},${odd}`) !== cost) continue;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      if (!dx && !dy || blocked.has(name(x + dx, y + dy))) continue;
+      const diagonal = !!dx && !!dy && rules.diagonal === "5-10-5", to = at(x + dx, y + dy), step = (1 + (diagonal && odd ? 1 : 0)) * (rough(to) ? 2 : 1), next = cost + step, flip = diagonal ? 1 - odd : odd, key = `${name(x + dx, y + dy)},${flip}`;
+      if (next > span || (best.get(key) ?? Infinity) <= next || lineCrossesWalls(at(x, y), to, field.move) || unit.size > 1 && corners(to, unit.size, dpi).some(c => lineCrossesWalls(to, c, field.move))) continue;
+      best.set(key, next); found.add(name(x + dx, y + dy));
+      (rings[next] ??= []).push([x + dx, y + dy, flip]);
+    }
+  }
+  for (const key of taken) found.delete(key);
+  const edges = new Map<string, string[]>(), edge = (a: string, b: string) => { const row = edges.get(a); if (row) row.push(b); else edges.set(a, [b]); };
+  for (const key of found) {
+    const [x, y] = key.split(",").map(Number);
+    if (!found.has(name(x, y - 1))) edge(name(x, y), name(x + 1, y));
+    if (!found.has(name(x + 1, y))) edge(name(x + 1, y), name(x + 1, y + 1));
+    if (!found.has(name(x, y + 1))) edge(name(x + 1, y + 1), name(x, y + 1));
+    if (!found.has(name(x - 1, y))) edge(name(x, y + 1), name(x, y));
+  }
+  const loops: Vec2[][] = [];
+  for (const first of edges.keys()) while (edges.get(first)?.length) {
+    const loop: Vec2[] = [];
+    for (let now = first; ;) {
+      const [x, y] = now.split(",").map(Number), next = edges.get(now)!.pop()!;
+      loop.push({ x: origin.x + (x - 0.5) * dpi, y: origin.y + (y - 0.5) * dpi });
+      if (next === first) break;
+      now = next;
+    }
+    loops.push(loop.filter((p, i) => { const a = loop[(i || loop.length) - 1], b = loop[(i + 1) % loop.length]; return (a.x === p.x) !== (p.x === b.x); }));
+  }
+  return loops;
+}
+
 /** Shortest route to any free cell from which the target is within `feet` and in view. */
 export function approach(unit: Unit, target: Unit, feet: number, units: Unit[], field: Field, rules: Rules): Route | null {
   const span = Math.floor(feet / field.feet) + Math.ceil((unit.size + target.size) / 2) - 1;

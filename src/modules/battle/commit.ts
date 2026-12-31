@@ -27,6 +27,10 @@ function apply(item: Item, op: Op, unit: Unit, world: World, rules: Rules) {
     const focus = statusId("专注", world, rules);
     if (op.kind === "damage" && hp - op.amount + soaked <= 0 && Array.isArray(meta[STATUS_BUFFS_KEY])) meta[STATUS_BUFFS_KEY] = meta[STATUS_BUFFS_KEY].filter((id: string) => id !== focus);
   }
+  if (op.kind === "temp") {
+    const hp = bubblesFromItem(item).health ?? unit.hp;
+    if (hp !== null) setHp(item, unit, hp, op.amount);
+  }
   if (op.kind === "status") {
     const drop = new Set((op.remove ?? []).map(s => statusId(s, world, rules))), add = (op.add ?? []).map(s => statusId(s, world, rules));
     const now: string[] = Array.isArray(meta[STATUS_BUFFS_KEY]) ? meta[STATUS_BUFFS_KEY] : [];

@@ -1,6 +1,7 @@
 import { stripTagsToText } from "../dice/tags";
 import { ABILITIES, ABILITY_NAMES, type Ability, type Action, type Area, type Cost, type Damage } from "./types";
 import { DICE } from "./roll";
+import { readBook } from "./spellbook";
 
 const TYPES = ["钝击", "穿刺", "挥砍", "火焰", "寒冷", "冷冻", "闪电", "强酸", "酸", "毒素", "雷鸣", "心灵", "光耀", "黯蚀", "死灵", "力场"];
 const ENGLISH: Record<string, string> = { bludgeoning: "钝击", piercing: "穿刺", slashing: "挥砍", fire: "火焰", cold: "寒冷", lightning: "闪电", acid: "强酸", poison: "毒素", thunder: "雷鸣", psychic: "心灵", radiant: "光耀", necrotic: "黯蚀", force: "力场" };
@@ -50,8 +51,10 @@ function damageIn(text: string): Damage[] {
 const WEAPON = { group: "weapon", cost: "action", kind: "attack" } as const;
 
 function weapons(card: any): Action[] {
+  const items = list(card?.inventory?.items);
   return list(card?.combat?.weapons).flatMap((w, i): Action[] => {
-    if (!w?.name || !DICE.test(cleanDice(w.damage))) return [];
+    const held = items.filter(r => r?.name === w?.name);
+    if (!w?.name || held.length && !held.some(r => r.equipped) || !DICE.test(cleanDice(w.damage))) return [];
     const text = String(w.properties ?? ""), range = /(\d+)\s*\/\s*(\d+)/.exec(text), thrown = /投掷|thrown/i.test(text);
     const extra = cleanDice(w.extra_damage), ranged = !!range && !thrown;
     return [{
@@ -69,11 +72,11 @@ const upcast = (desc: string): string | undefined =>
 
 function spells(card: any): Action[] {
   const s = card?.spellcasting, seen = new Set<string>(), level = Number(card?.total_level) || 1;
-  return [...list(s?.cantrips_known), ...list(s?.always_known), ...list(s?.prepared)].flatMap((spell, i): Action[] => {
+  return readBook(card).filter(v => v.ready).flatMap((spell, i): Action[] => {
     const name = String(spell?.name ?? "").trim();
     if (!name || seen.has(name)) return [];
     seen.add(name);
-    const desc = String(spell.description ?? ""), meta = spell.meta ?? {}, rank = Number(spell.level) || 0;
+    const desc = spell.desc, meta = spell.meta ?? {}, rank = Number(spell.level) || 0;
     const reachText = String(meta.range ?? ""), touch = /触碰|触及|touch/i.test(reachText), self = /自身|self/i.test(reachText);
     const base: Action = {
       id: `spell:${i}`, name, group: "spell", cost: cost(meta.casting_time), kind: "note", desc, level: rank, ...(meta.school && { school: String(meta.school) }), ...(meta.english && { english: String(meta.english) }),
@@ -105,7 +108,7 @@ function features(card: any): Action[] {
 
 export const cardActions = (card: any): Action[] => [...weapons(card), ...spells(card), ...features(card)];
 
-const flatten = (entry: any): string => typeof entry === "string" ? entry : Array.isArray(entry) ? entry.map(flatten).join("\n") : entry && typeof entry === "object" ? [entry.name, flatten(entry.entries ?? entry.items ?? entry.entry ?? "")].filter(Boolean).join("。") : "";
+export const flatten = (entry: any): string => typeof entry === "string" ? entry : Array.isArray(entry) ? entry.map(flatten).join("\n") : entry && typeof entry === "object" ? [entry.name, flatten(entry.entries ?? entry.items ?? entry.entry ?? "")].filter(Boolean).join("。") : "";
 
 function monsterAction(entry: any, at: Cost, id: string, group: Action["group"]): Action | null {
   const rawName = String(entry?.name ?? ""), body = flatten(entry?.entries), text = stripTagsToText(body);

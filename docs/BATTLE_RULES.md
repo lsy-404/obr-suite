@@ -1,6 +1,6 @@
 # 规则插件
 
-主持人在「战斗记录 → 齿轮」安装、编辑和导出。插件是一份 JSON，随场景保存。
+主持人在「记录 → 齿轮」安装、编辑和导出。插件是一份 JSON，随场景保存。
 
 ```json
 {
@@ -30,6 +30,7 @@
 | `attack.before` | `advantage` `disadvantage` `bonus` `ac` `crit` `block` |
 | `attack.hit` | `damage` `addStatus` `removeStatus` `heal` `log` |
 | `save.before` | `advantage` `disadvantage` `bonus` `fail` |
+| `check.before` | `advantage` `disadvantage` `bonus` `fail` |
 | `damage.before` | `multiply` |
 | `move.before` | `speed` |
 | `turn.start` `turn.end` | `damage` `heal` `addStatus` `removeStatus` |

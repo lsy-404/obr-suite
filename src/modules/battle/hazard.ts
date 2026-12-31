@@ -36,7 +36,7 @@ export function hazardUnit(name: string, near: Unit, item = near.item, center = 
   const ten = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, zero = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 };
   return {
     id: HAZARD, name, item: { ...item, visible: true }, image: "", side: near.side === "party" ? "foe" : "party", hp: null, maxHp: 0, tempHp: 0, ac: 10, speed: 0, size: 1, center,
-    abilities: ten, saves: zero, resist: [], immune: [], vulnerable: [], statuses: [], actions: [], attacks: 1, turn: { moved: 0 }, dc: 10, perception: 0, secret: false,
+    abilities: ten, saves: zero, resist: [], immune: [], vulnerable: [], statuses: [], actions: [], attacks: 1, turn: { moved: 0 }, dc: 10, perception: 0, secret: false, skills: {}, load: null,
   };
 }
 export const HAZARD = "hazard";

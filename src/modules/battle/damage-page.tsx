@@ -8,6 +8,7 @@ import { readField } from "./geometry";
 import { builtinPresets, damageText, hazardAction, hazardUnit, ownPresets, parseDamage, savePresets } from "./hazard";
 import { Icon } from "./icons";
 import { send, useReady } from "./page";
+import { Head } from "./parts";
 import { average, d20 } from "./roll";
 import { readPlugins, rulesOf } from "./rules";
 import { ABILITIES, ABILITY_NAMES, type Ability, type Hazard, type HurtRow } from "./types";
@@ -85,7 +86,7 @@ function Damage() {
   const factorOf = (id: string, factor: number) => setVerdicts(m => new Map(m).set(id, { ...m!.get(id)!, factor }));
 
   return <div class="panel col">
-    <header class="head" ref={head}><h1 class="serif">造成伤害</h1><button class="icon" title="关闭" aria-label="关闭" onPointerDown={e => e.stopPropagation()} onClick={() => send({ kind: "panel", panel: "damage" })}><Icon name="close" /></button></header>
+    <Head title="造成伤害" panel="damage" handle={head} />
     <div class="presets scroll">
       {own.map(h => <span class="preset" key={h.name}><button class="btn" onClick={() => { setForm(toForm(h)); setVerdicts(null); }}>{h.name}</button><button class="icon" title={`删除${h.name}`} aria-label={`删除${h.name}`} onClick={() => store(own.filter(o => o !== h))}><Icon name="close" /></button></span>)}
       {builtinPresets.filter(b => !own.some(o => o.name === b.name)).map(h => <button class="btn" key={h.name} onClick={() => { setForm(toForm(h)); setVerdicts(null); }}>{h.name}</button>)}

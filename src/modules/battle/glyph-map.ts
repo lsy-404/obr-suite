@@ -31,7 +31,7 @@ export const SCHOOL: Record<string, [string, string]> = {
 };
 const FLAGS: Record<string, string> = { dash: "sprint", dodge: "dodge", disengage: "jump-across", hide: "hood" };
 /** Used directly by the interface. */
-export const UI = ["knapsack", "tied-scroll", "crosshair", "fire-bomb", "padlock", "padlock-open", "anticlockwise-rotation", "concentration-orb", "walking-boot", "hourglass", "crossed-swords", "pocket-bow", "scroll-unfurled", "spell-book", "swords-emblem", "embrassed-energy", "round-potion", "star-formation", "pentagram-rose", "wide-arrow-dunk", "rolling-dices", "healing", "plain-circle", "gears"] as const;
+export const UI = ["knapsack", "tied-scroll", "crosshair", "fire-bomb", "padlock", "padlock-open", "anticlockwise-rotation", "concentration-orb", "walking-boot", "hourglass", "crossed-swords", "pocket-bow", "scroll-unfurled", "spell-book", "swords-emblem", "embrassed-energy", "round-potion", "star-formation", "pentagram-rose", "wide-arrow-dunk", "rolling-dices", "healing", "plain-circle", "gears", "visored-helm", "gem-pendant", "cloak", "breastplate", "gloves", "leather-boot", "ring", "round-shield", "quiver", "swap-bag", "feather", "weight", "biceps", "wingfoot", "heart-armor", "brain", "all-seeing-eye", "conversation", "contortionist", "robber-hand", "hood", "magnifying-glass", "book-aura", "secret-book", "oak-leaf", "holy-symbol", "awareness", "horse-head", "medicines", "campfire", "duality-mask", "screaming", "lyre", "cursed-star", "two-coins", "chest", "crown", "dice-twenty-faces-twenty"] as const;
 
 export type Glyph = [icon: string, color: string];
 const named = (text: string, table = NAMED) => table.find(([re]) => re.test(text))?.[1];

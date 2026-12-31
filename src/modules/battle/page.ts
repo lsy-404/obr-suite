@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import "./battle.css";
 import { readPlugins, rulesOf, type Rules } from "./rules";
 import { BC_COMMAND, BC_STATE, BC_STATE_QUERY, type BarState, type Command, type Unit } from "./types";
-import { loadCard, loadUnit, readWorld } from "./unit";
+import { isUnit, loadCard, loadUnit, loadUnits, readWorld } from "./unit";
 
 export const send = (command: Command) => void OBR.broadcast.sendMessage(BC_COMMAND, command, { destination: "LOCAL" });
 
@@ -50,4 +50,20 @@ export function useUnit(id: string | null): Shown | null {
     return () => { live = false; offs.forEach(off => off()); };
   }, [id]);
   return shown;
+}
+
+/** Every creature token on the scene. */
+export function useUnits(): Unit[] {
+  const [units, set] = useState<Unit[]>([]);
+  useEffect(() => {
+    let run = 0;
+    const read = async () => {
+      const turn = ++run, [items, world] = await Promise.all([OBR.scene.items.getItems(isUnit), readWorld()]), rows = await loadUnits(items, world, rulesOf(readPlugins(world.metadata)));
+      if (turn === run) set(rows);
+    };
+    void read();
+    const offs = [OBR.scene.items.onChange(() => void read()), OBR.scene.onMetadataChange(() => void read())];
+    return () => { run = -1; offs.forEach(off => off()); };
+  }, []);
+  return units;
 }

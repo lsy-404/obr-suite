@@ -59,19 +59,24 @@ export function engine(host: Host) {
     return host.gm() || party.some(p => p.role === "GM") ? "gm" : null;
   }
 
-  async function request(unit: Unit, text: string, options: Reaction[], pending: Set<string>): Promise<Reaction | null> {
+  const request = async (unit: Unit, text: string, options: Reaction[], pending: Set<string>): Promise<Reaction | null> => {
+    const id = await question(unit, text, options.map(r => ({ id: r.id, name: r.name, note: [COST_NAMES[r.cost ?? "reaction"], slotFor(unit, r) && `${slotFor(unit, r)!.level} 环法术位`].filter(Boolean).join(" · ") })), "不反应", pending);
+    return options.find(o => o.id === id) ?? null;
+  };
+
+  /** Puts a choice to whoever plays the creature; null when declined, unanswered or nobody is there. */
+  async function question(unit: Unit, text: string, options: Ask["options"], decline: string, pending = new Set<string>()): Promise<string | null> {
     const to = responder(unit);
     if (!to) return null;
     const ask: Ask = {
-      id: crypto.randomUUID(), to, unit: unit.name, image: unit.image, text, until: Date.now() + ASK_MS,
-      options: options.map(r => ({ id: r.id, name: r.name, note: [COST_NAMES[r.cost ?? "reaction"], slotFor(unit, r) && `${slotFor(unit, r)!.level} 环法术位`].filter(Boolean).join(" · ") })),
+      id: crypto.randomUUID(), to, unit: unit.name, image: unit.image, text, until: Date.now() + ASK_MS, options, decline,
     };
     pending.add(ask.id);
     host.waiting(++open > 0);
     try {
-      return await new Promise<Reaction | null>(done => {
-        const end = (r: Reaction | null) => { off(); clearTimeout(timer); done(r); };
-        const off = OBR.broadcast.onMessage(BC_ANSWER, e => { const a = e.data as { id: string; option: string | null }; if (a.id === ask.id) end(options.find(o => o.id === a.option) ?? null); });
+      return await new Promise<string | null>(done => {
+        const end = (r: string | null) => { off(); clearTimeout(timer); done(r); };
+        const off = OBR.broadcast.onMessage(BC_ANSWER, e => { const a = e.data as { id: string; option: string | null }; if (a.id === ask.id) end(a.option); });
         const timer = setTimeout(() => end(null), ASK_MS);
         void OBR.broadcast.sendMessage(BC_ASK, ask, { destination: "ALL" }).catch(() => end(null));
       });
@@ -141,5 +146,5 @@ export function engine(host: Host) {
     }
   }
 
-  return { moment, after };
+  return { moment, after, question, responder };
 }

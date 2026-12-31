@@ -564,6 +564,9 @@ OBR.onReady(() => {
     PANEL_IDS.battleLog,
     PANEL_IDS.battleDamage,
     PANEL_IDS.battleAsk,
+    PANEL_IDS.battleCheck,
+    PANEL_IDS.battleSpells,
+    PANEL_IDS.battleMaster,
   ];
   async function collectLayoutEditorBboxes(): Promise<Record<string, { left: number; top: number; width: number; height: number }>> {
     // One round trip per panel, and there are 13 of them — awaited in

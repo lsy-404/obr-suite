@@ -1,3 +1,4 @@
+import { bonusOf, type Check as Test } from "./checks";
 import { broadcastDiceRoll } from "../dice";
 import type { DieResult } from "../dice/types";
 import { approach, cover, distance, inArea, areaPolygon, route, type Cover, type Field, type Route } from "./geometry";
@@ -284,3 +285,15 @@ export function costPatch(unit: Unit, action: Action) {
   return { action: true, attacks: unit.turn.action ? Math.max(0, (unit.turn.attacks ?? 0) - 1) : unit.attacks - 1 };
 }
 
+
+export interface Tried { total: number; fail: boolean; text: string }
+/** Rolls an ability, skill or saving throw outside of an attack. */
+export async function tryCheck(ctx: Ctx, unit: Unit, check: Test, lean: "adv" | "dis" | "none", bonus: string, roller: Roller): Promise<Tried> {
+  const save = check.kind === "save", self = facts(unit), effects = ctx.rules.fire(save ? "save.before" : "check.before", { self, target: self, attacker: {}, ability: check.ability, skill: check.id, cover: "none" });
+  const count = (op: Effect["op"]) => effects.filter(e => e.op === op).length, reasons = reasonsOf(effects), name = `${check.name}${save ? "" : "检定"}`;
+  if (count("fail")) return { total: 0, fail: true, text: reasons.join("、") };
+  const main = d20(settle(count("advantage") + (lean === "adv" ? 1 : 0), count("disadvantage") + (lean === "dis" ? 1 : 0))), extra = [...effects.filter(e => e.op === "bonus").map(e => e.value!), ...(bonus.trim() ? [bonus] : [])].map(e => roll(e));
+  const dice = [...main.dice, ...extra.flatMap(r => r.dice)], own = bonusOf(unit, check), mod = own + extra.reduce((n, r) => n + r.modifier, 0);
+  await show(unit, dice, mod, name, roller);
+  return { total: sum(dice) + mod, fail: false, text: [`${main.dice.map(d => d.value).join(" / ")} ${own < 0 ? "−" : "+"} ${Math.abs(own)}`, ...extra.map(r => `${r.expression}${r.dice.length ? ` = ${r.total}` : ""}`), ...reasons].join("，") };
+}

@@ -17,7 +17,7 @@ function Asking() {
     <div class="scene">{ask.image && <img src={ask.image} alt="" />}<div><b class="serif">{ask.unit}</b><p><Rich text={ask.text} /></p></div></div>
     <div class="choices">
       {ask.options.map(o => <button key={o.id} class="btn choice" onClick={() => answer(o.id)}><b>{o.name}</b><span>{o.note}</span></button>)}
-      <button class="btn choice" onClick={() => answer(null)}>不反应</button>
+      <button class="btn choice" onClick={() => answer(null)}>{ask.decline}</button>
     </div>
     <div class="clock" key={ask.id} style={{ animationDuration: `${ASK_MS}ms`, animationDelay: `${ask.until - ASK_MS - Date.now()}ms` }} />
   </div>;

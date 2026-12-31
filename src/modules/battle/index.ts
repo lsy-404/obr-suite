@@ -9,11 +9,12 @@ import { BROADCAST_END_TURN_REQUEST, COMBAT_STATE_KEY } from "../initiative/util
 import { readZone, TRICKSTER_KEY, type TricksterMeta, type ZoneTrigger } from "../trickster/types";
 import { getInitiativeData } from "../initiative/utils/metadata";
 import type { Vec2 } from "../follow/pathfinding";
-import { attack, check, costPatch, COVER_NAMES, heal, movesLeft, place, save, saveChance, soften, speedOf, spent, stealth, victims, within, type Ctx, type Outcome } from "./combat";
+import { attack, check, costPatch, COVER_NAMES, heal, movesLeft, place, save, saveChance, soften, speedOf, spent, stealth, tryCheck, victims, within, type Ctx, type Outcome } from "./combat";
 import { applyOps, revert } from "./commit";
+import { bonusOf, CHECKS, type Check } from "./checks";
 import { engine } from "./engine";
 import { hazardAction, hazardUnit } from "./hazard";
-import { distance, measure, provoked, readField, route, type Field, type Route } from "./geometry";
+import { distance, measure, provoked, reachable, readField, route, type Field, type Route } from "./geometry";
 import { compose, readCloud, readLocal, saveLocal, upload } from "./log";
 import { draw, erase, type Drawing } from "./overlay";
 import { d20, roll } from "./roll";
@@ -38,7 +39,7 @@ let field: { at: number; load: Promise<Field> } | null = null;
 let selection: string[] = [], chosen: string | null = null, activeId: string | null = null;
 let aim: { unitId: string; action: Action; level?: number } | null = null, toolOn = false, busy = false;
 let pointer: { at: Vec2; free: boolean } | null = null, previewing = false, previewKey = "";
-let asks: Ask[] = [], waiting = false, target: Target | null = null, tip: Tip | null = null;
+let asks: Ask[] = [], waiting = false, target: Target | null = null, move: number | null = null, reach: { key: string; loops: Vec2[][] } = { key: "", loops: [] }, tip: Tip | null = null;
 const noticed = new Set<string>();
 const hpSeen = new Map<string, number>(), walked = new Map<string, number>(), placed = new Map<string, Vec2>(), moving = new Set<string>();
 
@@ -85,7 +86,7 @@ async function refresh(ctx: Ctx): Promise<Ctx> {
 
 let sent = "";
 function publish(force = false) {
-  const state: BarState = { unitId: chosen, aim: aim?.action.id ?? null, level: aim?.level ?? null, target: aim ? target : null, inCombat: inCombat(), activeId, tool: toolOn, waiting, asks };
+  const state: BarState = { unitId: chosen, aim: aim?.action.id ?? null, level: aim?.level ?? null, target: aim ? target : null, move: toolOn ? move : null, inCombat: inCombat(), activeId, tool: toolOn, waiting, asks };
   const text = JSON.stringify(state);
   if (force || text !== sent) void local(BC_STATE, state);
   sent = text;
@@ -260,7 +261,7 @@ function weaponFor(ctx: Ctx, unit: Unit, target: Unit): Action | null {
 const turnBlock = (unit: Unit) => !gm && inCombat() && activeId && activeId !== unit.id ? "还没轮到你" : null;
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 
-interface Plan { drawing: Drawing; target?: Target; run?: () => Promise<void> }
+interface Plan { drawing: Drawing; target?: Target; /** Feet this plan walks. */ move?: number; run?: () => Promise<void> }
 
 async function plan(at: Vec2, free: boolean): Promise<Plan> {
   const ctx = await context(), unit = ctx.units.find(u => u.id === chosen), dpi = ctx.field.dpi;
@@ -302,6 +303,7 @@ async function plan(at: Vec2, free: boolean): Promise<Plan> {
       : action.save ? [`${percent(saveChance(ctx, unit, target, action, unit.center))} 失败`] : [];
     const text = block ? `${action.name}：${block}` : [`${action.name}`, odds.filter(Boolean).join(" · "), walkText].filter(Boolean).join(" · ");
     return {
+      ...(c.route && !block && { move: c.route.feet }),
       target: { name: target.name, image: target.image, ...(known && { hp: target.hp, maxHp: target.maxHp }), text: block ?? [...odds, walkText].filter(Boolean).join(" · "), bad: !!block },
       drawing: { path: c.route?.points, rings: [{ unit: target, color: block ? "#8a8078" : target.side === unit.side ? GREEN : RED }], label: label(text, block ? RED : GOLD, { x: target.center.x, y: target.center.y - (target.size - 1) * dpi / 2 }) },
       ...(!block && { run: async () => {
@@ -329,8 +331,20 @@ async function plan(at: Vec2, free: boolean): Promise<Plan> {
   const text = [wait ?? (ctx.inCombat ? `${Math.round(full.feet)}/${Math.round(left === Infinity ? speedOf(unit, ctx.rules) : left)} 尺` : `${Math.round(full.feet)} 尺`), danger.length && !wait ? `借机攻击：${danger.map(d => d.foe.name).join("、")}` : ""].filter(Boolean).join(" · ");
   return {
     drawing: { path: part.points, over: fits ? undefined : [part.points[part.points.length - 1], ...full.points.slice(part.points.length)], label: label(text, wait || !fits || danger.length ? RED : GOLD) },
+    ...(!wait && { move: part.feet }),
     ...(!wait && part.feet > 0 && { run: async () => logWalk(await walk(unit, part, ctx)) }),
   };
+}
+
+/** Cells the chosen creature can still walk to this turn. */
+async function reachNow(): Promise<Vec2[][]> {
+  if (!inCombat() || !chosen || activeId !== chosen) return [];
+  const key = `${version}:${chosen}`;
+  if (reach.key !== key) {
+    const ctx = await context(), unit = ctx.units.find(u => u.id === chosen);
+    reach = { key, loops: unit ? reachable(unit, movesLeft(unit, ctx), ctx.units, ctx.field, ctx.rules) : [] };
+  }
+  return reach.loops;
 }
 
 async function preview() {
@@ -342,10 +356,10 @@ async function preview() {
       const key = [Math.floor(at.x / half), Math.floor(at.y / half), free, version, chosen, aim?.action.id, aim?.level, activeId].join();
       if (key === previewKey) break;
       previewKey = key;
-      const { drawing, target: seen } = await plan(at, free);
+      const { drawing, target: seen, move: feet = null } = await plan(at, free);
       if (!toolOn || busy) break;
-      if (JSON.stringify(seen ?? null) !== JSON.stringify(target)) { target = seen ?? null; publish(); }
-      await draw(drawing, f.dpi);
+      if (feet !== move || JSON.stringify(seen ?? null) !== JSON.stringify(target)) { target = seen ?? null; move = feet; publish(); }
+      await draw({ ...drawing, ...(!free && !aim && { reach: await reachNow() }) }, f.dpi);
     }
   } catch (error) { console.warn("[battle] preview failed", error); }
   finally { previewing = false; }
@@ -356,7 +370,7 @@ async function act(work: () => Promise<void>) {
   busy = true;
   try { await work(); }
   catch (error) { console.warn("[battle] action failed", error); notify(error instanceof Error ? error.message : "操作失败"); }
-  finally { busy = false; previewKey = ""; void erase(); publish(); }
+  finally { busy = false; move = null; previewKey = ""; void erase(); publish(); }
 }
 
 async function use(command: Extract<Command, { kind: "aim" }>) {
@@ -379,6 +393,28 @@ async function use(command: Extract<Command, { kind: "aim" }>) {
   if (aim && !toolOn) await OBR.tool.activateTool(TOOL);
   publish();
   void preview();
+}
+
+type Roll = Extract<Command, { kind: "check" | "call" }>;
+async function rollCheck(ctx: Ctx, unit: Unit, check: Check, c: Pick<Roll, "advantage" | "bonus" | "dc" | "secret">): Promise<boolean | null> {
+  const r = await tryCheck(ctx, unit, check, c.advantage, c.bonus, { id: me, hidden: c.secret || !unit.item.visible }), passed = c.dc === null ? null : r.fail ? false : r.total >= c.dc;
+  await commit([], { gm: c.secret || !unit.item.visible, kind: "roll", text: `${unit.name} ${check.name}${check.kind === "save" ? "" : "检定"} ${r.fail ? "自动失败" : r.total}${passed === null ? "" : passed ? "，成功" : "，失败"}`, detail: [r.text, c.dc === null ? "" : `DC ${c.dc}`].filter(Boolean).join(" · ") });
+  return passed;
+}
+async function checks(c: Roll) {
+  const check = CHECKS.find(k => k.id === c.check), ctx = await context();
+  if (!check) return;
+  const units = ctx.units.filter(u => c.ids.includes(u.id) && controls(u.item));
+  if (c.kind === "check") { await Promise.all(units.map(u => rollCheck(ctx, u, check, c))); return; }
+  if (!gm) return;
+  const results = await Promise.all(units.map(async unit => {
+    if (events.responder(unit) !== "gm") {
+      const bonus = bonusOf(unit, check), answer = await events.question(unit, `主持人要求${check.name}${check.kind === "save" ? "" : "检定"}${{ adv: "，具有优势", dis: "，具有劣势", none: "" }[c.advantage]}`, [{ id: "roll", name: "掷骰", note: `${bonus < 0 ? "" : "+"}${bonus}` }], "放弃");
+      if (!answer) { await commit([], { gm: c.secret, kind: "roll", text: `${unit.name} 没有进行${check.name}${check.kind === "save" ? "" : "检定"}` }); return false; }
+    }
+    return rollCheck(ctx, unit, check, c);
+  }));
+  if (c.dc !== null && results.length > 1) await commit([], { gm: c.secret, kind: "roll", text: `${check.name}：${results.filter(Boolean).length}/${results.length} 成功` });
 }
 
 async function rewind(ids: string[]) {
@@ -405,6 +441,9 @@ function command(c: Command) {
   if (c.kind === "turn" && controls(itemOf(c.unitId))) void OBR.scene.items.updateItems([c.unitId], ([d]) => { if (d) d.metadata[TURN_KEY] = { moved: 0, ...d.metadata[TURN_KEY] as object, ...c.patch }; });
   if (c.kind === "undo") void rewind(c.ids);
   if (c.kind === "say") void commit([], { gm: c.gm, kind: "note", text: c.text });
+  if (c.kind === "note") void commit([], { gm: !!c.gm, kind: c.as, text: c.text });
+  if (c.kind === "check" || c.kind === "call") void checks(c).catch(error => { console.warn("[battle] check failed", error); notify(error instanceof Error ? error.message : "检定失败"); });
+  if (c.kind === "grant" && gm) void commit(c.ops, { gm: c.ops.length > 0 && c.ops.every(o => !itemOf(o.id)?.visible), kind: c.as, text: c.text });
   if (c.kind === "panel") {
     if (c.panel === "rules") void OBR.modal.open({ id: `${BATTLE}/rules`, url: assetUrl("battle-rules.html"), width: 620, height: 640 });
     else { wanted[c.panel] = !wanted[c.panel]; void syncPanels(); }
@@ -473,17 +512,19 @@ function observe(next: Item[]) {
   if (toolOn) void preview();
 }
 
-type PanelName = "bar" | "bag" | "log" | "damage" | "ask";
-const NAMES: PanelName[] = ["bar", "bag", "log", "damage", "ask"];
-const wanted: Record<"bag" | "log" | "damage", boolean> = { bag: false, log: false, damage: false }, open = new Map<PanelName, string>();
+type PanelName = "bar" | "bag" | "log" | "damage" | "check" | "spells" | "master" | "ask";
+const NAMES: PanelName[] = ["bar", "bag", "log", "damage", "check", "spells", "master", "ask"], SIDE: PanelName[] = ["log", "check", "damage", "master"];
+const wanted: Record<Exclude<PanelName, "bar" | "ask">, boolean> = { bag: false, log: false, damage: false, check: false, spells: false, master: false }, open = new Map<PanelName, string>();
 let viewport: [number, number] = [1280, 720], syncing = false, again = false;
 
 interface Box { left: number; top: number; width: number; height: number }
 function box(name: PanelName): Box {
   const [vw, vh] = viewport, phone = vw < PHONE, off = getPanelOffset(PANELS[name].panel), bar = barHeight(vw);
-  const width = Math.min({ bar: phone ? vw : getPanelSize(PANEL_IDS.battleBar)?.width ?? BAR_W, bag: 600, log: 340, damage: 380, ask: 400 }[name], vw - (phone ? 0 : 24)), height = name === "bar" ? bar : Math.min({ bag: 400, log: 460, damage: 520, ask: 118 + 40 * (asks[0]?.options.length ?? 1) }[name], vh - bar - 24);
+  const width = Math.min({ bar: phone ? vw : getPanelSize(PANEL_IDS.battleBar)?.width ?? BAR_W, bag: 880, spells: 640, log: 360, damage: 380, check: 380, master: 400, ask: 400 }[name], vw - (phone ? 0 : 24)), height = name === "bar" ? bar : Math.min({ bag: 540, spells: 540, log: 460, damage: 520, check: 540, master: 560, ask: 118 + 40 * (asks[0]?.options.length ?? 1) }[name], vh - bar - 24);
   const above = vh - bar - height - (phone ? 6 : 18), middle = (vw - width) / 2, left = phone ? 0 : 64;
-  const at = { bar: { left: middle, top: vh - height - (phone ? 0 : 8) }, bag: { left: middle, top: above }, log: { left, top: Math.max(8, above) }, damage: { left: wanted.log && vw > 1100 ? 416 : left, top: Math.max(8, above) }, ask: { left: middle, top: above - (phone ? 4 : 12) } }[name];
+  // 侧面板从左往右依次排开，放不下时叠在最左
+  const beside = SIDE.slice(0, SIDE.indexOf(name)).filter(n => wanted[n as keyof typeof wanted]).reduce((x, n) => x + ({ log: 360, check: 380, damage: 380 } as Record<string, number>)[n] + 8, left), side = { left: beside + width > vw ? left : beside, top: Math.max(8, above) };
+  const at = { bar: { left: middle, top: vh - height - (phone ? 0 : 8) }, bag: { left: middle, top: Math.max(8, above) }, spells: { left: middle, top: Math.max(8, above) }, log: side, damage: side, check: side, master: side, ask: { left: middle, top: above - (phone ? 4 : 12) } }[name];
   return { width, height, left: Math.max(0, Math.min(at.left + off.dx, vw - width)), top: Math.max(0, Math.min(at.top + off.dy, vh - height)) };
 }
 function resize({ width, rows }: { width?: number; rows?: number }) {
@@ -518,6 +559,7 @@ function showTip(next: Tip | null) {
 const PANELS: Record<PanelName, { page: string; panel: string }> = {
   bar: { page: "battle-bar.html", panel: PANEL_IDS.battleBar }, bag: { page: "battle-bag.html", panel: PANEL_IDS.battleBag }, log: { page: "battle-log.html", panel: PANEL_IDS.battleLog },
   damage: { page: "battle-damage.html", panel: PANEL_IDS.battleDamage }, ask: { page: "battle-ask.html", panel: PANEL_IDS.battleAsk },
+  check: { page: "battle-check.html", panel: PANEL_IDS.battleCheck }, spells: { page: "battle-spells.html", panel: PANEL_IDS.battleSpells }, master: { page: "battle-master.html", panel: PANEL_IDS.battleMaster },
 };
 
 async function syncPanels() {
@@ -570,7 +612,7 @@ export async function setupBattle(): Promise<void> {
     onToolClick: (_, e) => { const at = e.pointerPosition, free = e.altKey && gm; void act(async () => { await (await plan(at, free)).run?.(); }); return false; },
     onKeyDown: (_, e) => { if (e.key === "Escape") aim ? command({ kind: "cancel" }) : void OBR.tool.activateTool(SELECT_TOOL); },
     onActivate: () => { toolOn = true; publish(); },
-    onDeactivate: () => { toolOn = false; aim = null; pointer = null; previewKey = ""; void erase(); publish(); },
+    onDeactivate: () => { toolOn = false; aim = null; move = null; pointer = null; previewKey = ""; void erase(); publish(); },
   });
   for (const name of NAMES) registerPanelBbox(PANELS[name].panel as any, async () => open.has(name) ? box(name) : null);
   const place = () => void syncPanels();

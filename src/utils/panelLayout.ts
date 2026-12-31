@@ -49,6 +49,9 @@ export const PANEL_IDS = {
   battleLog: "battle-log",
   battleDamage: "battle-damage",
   battleAsk: "battle-ask",
+  battleCheck: "battle-check",
+  battleSpells: "battle-spells",
+  battleMaster: "battle-master",
 } as const;
 
 export type PanelId = (typeof PANEL_IDS)[keyof typeof PANEL_IDS];

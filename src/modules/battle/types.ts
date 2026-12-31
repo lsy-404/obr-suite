@@ -106,13 +106,15 @@ export interface Unit {
   cardId?: string;
   card?: any;
   secret: boolean;
+  skills: Record<string, number>;
+  load: { weight: number; max: number; str: number } | null;
 }
 
 export interface LogEntry {
   id: string;
   ts: number;
   gm: boolean;
-  kind: "attack" | "save" | "heal" | "move" | "roll" | "turn" | "hp" | "note" | "state" | "undo";
+  kind: "attack" | "save" | "heal" | "move" | "roll" | "turn" | "hp" | "note" | "item" | "status" | "state" | "undo";
   text: string;
   detail?: string;
   /** Entry this row restores ("state") or reverts ("undo"). */
@@ -125,6 +127,7 @@ export interface Undo { id: string; metadata: Record<string, unknown>; position?
 export type Op =
   | { kind: "damage"; id: string; amount: number }
   | { kind: "heal"; id: string; amount: number }
+  | { kind: "temp"; id: string; amount: number }
   | { kind: "status"; id: string; add?: string[]; remove?: string[]; rounds?: number }
   | { kind: "turn"; id: string; patch: Partial<Turn> }
   /** Counts timed statuses down by one round. */
@@ -143,6 +146,7 @@ export interface Ask {
   text: string;
   options: { id: string; name: string; note: string }[];
   until: number;
+  decline: string;
 }
 export interface HurtRow { id: string; damage: { type: string; amount: number }[]; statuses?: string[] }
 export type Command =
@@ -158,9 +162,17 @@ export type Command =
   | { kind: "turn"; unitId: string; patch: Partial<Turn> }
   | { kind: "undo"; ids: string[] }
   | { kind: "say"; text: string; gm: boolean }
-  | { kind: "panel"; panel: "bag" | "log" | "rules" | "damage" };
+  | { kind: "panel"; panel: "bag" | "log" | "rules" | "damage" | "check" | "spells" | "master" }
+  /** Records something a panel already did. */
+  | { kind: "note"; as: LogEntry["kind"]; text: string; gm?: boolean }
+  /** Rolls a check for creatures the sender controls. */
+  | { kind: "check"; ids: string[]; check: string; advantage: "adv" | "dis" | "none"; bonus: string; dc: number | null; secret: boolean }
+  /** Asks the owners of these creatures to roll. */
+  | { kind: "call"; ids: string[]; check: string; advantage: "adv" | "dis" | "none"; bonus: string; dc: number | null; secret: boolean }
+  /** Changes the GM makes by hand. */
+  | { kind: "grant"; ops: Op[]; text: string; as: LogEntry["kind"] };
 export interface Sheet { name: string; image: string; note: string; hp: number | null; maxHp: number; tempHp: number; abilities: Record<Ability, number>; saves: Record<Ability, number>; facts: [string, string][]; statuses: Status[] }
 /** Hover card above the bar; x is the pointed slot's center in bar pixels. */
 export type Tip = { x: number } & ({ action: Action; level?: number; why?: string } | { sheet: Sheet });
 export interface Target { name: string; image?: string; hp?: number | null; maxHp?: number; text: string; bad: boolean }
-export interface BarState { unitId: string | null; aim: string | null; level: number | null; target: Target | null; inCombat: boolean; activeId: string | null; tool: boolean; waiting: boolean; asks: Ask[] }
+export interface BarState { unitId: string | null; aim: string | null; level: number | null; target: Target | null; /** Feet the previewed move costs. */ move: number | null; inCombat: boolean; activeId: string | null; tool: boolean; waiting: boolean; asks: Ask[] }
