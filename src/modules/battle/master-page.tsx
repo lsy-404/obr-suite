@@ -1,12 +1,10 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { BC_ACCOUNT_CHANGED, cloudSession, roomLinked } from "../../cloud";
 import { startSceneSync } from "../../state";
 import { bindPanelDrag } from "../../utils/panelDrag";
 import { PANEL_IDS } from "../../utils/panelLayout";
 import type { Stock } from "../../workbench/inventory-model";
-import { openAccount } from "../account";
 import { textColorFor } from "../statusTracker/types";
 import { bagCommand, openBags, ownBag, readBoxes } from "./bags";
 import { Glyph } from "./icons";
@@ -22,14 +20,13 @@ type Coin = typeof COINS[number][0];
 function Master() {
   useEffect(startSceneSync, []);
   const units = useUnits(), head = useRef<HTMLElement>(null), docs = useMemo(openBags, []);
-  const [picked, setPicked] = useState<string[]>([]), [states, setStates] = useState<Status[]>([]), [rounds, setRounds] = useState(0), [find, setFind] = useState(""), [hp, setHp] = useState(5), [coin, setCoin] = useState<Coin>("gp"), [sum, setSum] = useState(10), [linked, setLinked] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [picked, setPicked] = useState<string[]>([]), [states, setStates] = useState<Status[]>([]), [rounds, setRounds] = useState(0), [find, setFind] = useState(""), [hp, setHp] = useState(5), [coin, setCoin] = useState<Coin>("gp"), [sum, setSum] = useState(10), [busy, setBusy] = useState(false), [error, setError] = useState("");
   useEffect(() => bindPanelDrag(head.current!, PANEL_IDS.battleMaster), []);
   useEffect(() => {
     const read = () => void readWorld().then(w => { const rules = rulesOf(readPlugins(w.metadata)); setStates([...new Map([...catalog(w, rules).values()].map(s => [s.name, s])).values()]); });
-    const check = () => void roomLinked().then(setLinked);
-    read(); check();
+    read();
     void OBR.player.getSelection().then(s => setPicked(s ?? []));
-    const offs = [OBR.player.onChange(p => setPicked(p.selection ?? [])), OBR.scene.onMetadataChange(read), OBR.broadcast.onMessage(BC_ACCOUNT_CHANGED, check), OBR.room.onMetadataChange(check)];
+    const offs = [OBR.player.onChange(p => setPicked(p.selection ?? [])), OBR.scene.onMetadataChange(read)];
     return () => offs.forEach(off => off());
   }, []);
   const roster = units.filter(u => u.side === "party" || picked.includes(u.id)), list = units.filter(u => picked.includes(u.id)), names = list.map(u => u.name).join("、"), carriers = [...new Map(list.filter(u => u.cardId && u.card).map(u => [u.cardId, u])).values()];
@@ -54,9 +51,9 @@ function Master() {
     if (!row || row.quantity + sign * sum < 0) throw new Error("钱不够");
     return { action: "update", container, id: row.id, patch: { quantity: row.quantity + sign * sum } };
   }, `${sign > 0 ? "获得" : "失去"} ${sum} ${COINS.find(c => c[0] === coin)![1]}`);
-  const none = !list.length, noBag = busy || !linked || !carriers.length;
+  const none = !list.length, noBag = busy || !carriers.length;
   return <div class="panel col">
-    <Head title="主持人" panel="master" handle={head}>{!linked && <button class="btn" onClick={openAccount}>{cloudSession() ? "等待房主登录" : "登录后可给予物品"}</button>}</Head>
+    <Head title="主持人" panel="master" handle={head} />
     <div class="faces">{roster.map(u => <button key={u.id} class={picked.includes(u.id) ? "on" : ""} aria-pressed={picked.includes(u.id)} title={u.name} aria-label={u.name} onClick={() => toggle(u.id)}><img src={u.image} alt="" /></button>)}<button class="btn" onClick={() => void OBR.player.select(units.filter(u => u.side === "party").map(u => u.id), true)}>全队</button></div>
     {error && <div class="error" role="alert">{error}</div>}
     <div class="ledger scroll">

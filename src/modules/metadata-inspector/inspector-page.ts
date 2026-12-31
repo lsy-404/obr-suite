@@ -99,13 +99,13 @@ interface PluginInfo {
 }
 
 const KNOWN_NAMESPACES: PluginInfo[] = [
-  { prefix: "com.obr-suite/", zh: "枭熊套件 — 套件状态 / 面板布局", en: "OBR Suite — state / panel layout", badgeClass: "suite" },
-  { prefix: "com.obr-suite/portals/", zh: "枭熊套件 · 传送门", en: "OBR Suite · Portals", badgeClass: "suite" },
-  { prefix: "com.obr-suite/dice", zh: "枭熊套件 · 骰子", en: "OBR Suite · Dice", badgeClass: "suite" },
-  { prefix: "com.obr-suite/portals", zh: "枭熊套件 · 传送门数据", en: "OBR Suite · Portals data", badgeClass: "suite" },
-  { prefix: "com.bestiary/", zh: "枭熊套件 · 怪物图鉴", en: "OBR Suite · Bestiary", badgeClass: "suite" },
-  { prefix: "com.character-cards/", zh: "枭熊套件 · 人物卡", en: "OBR Suite · Character Cards", badgeClass: "suite" },
-  { prefix: "com.initiative-tracker/", zh: "枭熊套件 · 先攻追踪", en: "OBR Suite · Initiative Tracker", badgeClass: "suite" },
+  { prefix: "com.obr-suite/", zh: "套件 — 套件状态 / 面板布局", en: "OBR Suite — state / panel layout", badgeClass: "suite" },
+  { prefix: "com.obr-suite/portals/", zh: "套件 · 传送门", en: "OBR Suite · Portals", badgeClass: "suite" },
+  { prefix: "com.obr-suite/dice", zh: "套件 · 骰子", en: "OBR Suite · Dice", badgeClass: "suite" },
+  { prefix: "com.obr-suite/portals", zh: "套件 · 传送门数据", en: "OBR Suite · Portals data", badgeClass: "suite" },
+  { prefix: "com.bestiary/", zh: "套件 · 怪物图鉴", en: "OBR Suite · Bestiary", badgeClass: "suite" },
+  { prefix: "com.character-cards/", zh: "套件 · 人物卡", en: "OBR Suite · Character Cards", badgeClass: "suite" },
+  { prefix: "com.initiative-tracker/", zh: "套件 · 先攻追踪", en: "OBR Suite · Initiative Tracker", badgeClass: "suite" },
   { prefix: "com.owlbear-rodeo-bubbles-extension/", zh: "外部插件 · Stat Bubbles for D&D", en: "External · Stat Bubbles for D&D", badgeClass: "external" },
   { prefix: "rodeo.owlbear.smoke/", zh: "外部插件 · Smoke!（动态视野）", en: "External · Smoke! (dynamic vision)", badgeClass: "external" },
   { prefix: "com.battle-tracker/", zh: "外部插件 · Battle Tracker", en: "External · Battle Tracker", badgeClass: "external" },
@@ -190,7 +190,7 @@ function groupByNamespace(metadata: Record<string, unknown>): Group[] {
 }
 
 function renderGroup(g: Group): string {
-  const badgeText = g.badgeClass === "suite" ? (en ? "Suite" : "枭熊")
+  const badgeText = g.badgeClass === "suite" ? (en ? "Suite" : "套件")
     : g.badgeClass === "external" ? (en ? "Ext" : "外部")
     : g.badgeClass === "builtin" ? (en ? "Native" : "原生")
     : "?";

@@ -1,13 +1,11 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { BC_ACCOUNT_CHANGED, cloudSession, roomLinked } from "../../cloud";
 import { startSceneSync } from "../../state";
 import { bindPanelDrag } from "../../utils/panelDrag";
 import { PANEL_IDS } from "../../utils/panelLayout";
 import { initial, type InventoryDefinition } from "../../workbench/inventory";
 import { stockWeight, type Container, type Stock } from "../../workbench/inventory-model";
-import { openAccount } from "../account";
 import { flatten, itemAction } from "./actions";
 import { stripTagsToText } from "../dice/tags";
 import { BAG_CHANGED, bagCommand, bagsOf, openBags, ownBag, publicBag, readBoxes } from "./bags";
@@ -36,24 +34,17 @@ function describe(row: Stock, card: any): { line: string; text: string } {
 function Bag() {
   useEffect(startSceneSync, []);
   const state = useBarState(), shown = useUnit(state?.unitId ?? null), unit = shown?.unit, phone = innerWidth < PHONE;
-  const [gm, setGm] = useState<boolean | null>(null), [linked, setLinked] = useState(false), [boxes, setBoxes] = useState<Record<string, Container>>({}), [pick, setPick] = useState<{ box: string; id: string } | null>(null), [hover, setHover] = useState<Stock | null>(null);
+  const [gm, setGm] = useState<boolean | null>(null), [boxes, setBoxes] = useState<Record<string, Container>>({}), [pick, setPick] = useState<{ box: string; id: string } | null>(null), [hover, setHover] = useState<Stock | null>(null);
   const [count, setCount] = useState(1), [error, setError] = useState(""), [busy, setBusy] = useState(false), [over, setOver] = useState(""), [shelf, setShelf] = useState<Shelf>("all"), [text, setText] = useState(""), [adding, setAdding] = useState(false), [view, setView] = useState<View>("bag"), [friends, setFriends] = useState<InventoryDefinition[]>([]);
   const head = useRef<HTMLElement>(null), publicId = publicBag(), docs = useMemo(openBags, []), defs = bagsOf(unit), ownId = ownBag(unit)?.id ?? null;
 
   const refresh = async (force = false) => {
-    if (!linked) return setBoxes(Object.fromEntries(defs.map(d => [d.id, initial(d)])));
     try { setBoxes(force ? await readBoxes(docs, defs, !!gm) : (await docs.view(defs, !!gm, publicId)).containers as Record<string, Container>); setError(""); }
     catch (e) { setError((e as Error).message); }
   };
   useEffect(() => bindPanelDrag(head.current!, PANEL_IDS.battleBag), []);
-  useEffect(() => {
-    const check = async () => setLinked(await roomLinked());
-    void OBR.player.getRole().then(r => setGm(r === "GM"));
-    void check();
-    const offs = [OBR.broadcast.onMessage(BC_ACCOUNT_CHANGED, () => void check()), OBR.room.onMetadataChange(() => void check())];
-    return () => offs.forEach(off => off());
-  }, []);
-  useEffect(() => { if (gm !== null) void refresh(); }, [gm, linked, ownId, unit?.card]);
+  useEffect(() => void OBR.player.getRole().then(r => setGm(r === "GM")), []);
+  useEffect(() => { if (gm !== null) void refresh(); }, [gm, ownId, unit?.card]);
   useEffect(() => { setPick(null); setHover(null); }, [ownId]);
   useEffect(() => {
     void (async () => {
@@ -107,28 +98,28 @@ function Bag() {
     if (!target && row.equipped) void equip(row, false);
   };
 
-  const cell = (row: Stock, box: string, extra = "") => <button key={row.id} draggable={linked} aria-label={row.name} class={`cell${pick?.id === row.id && pick.box === box ? " on" : ""}${row.equipped && !extra ? " worn" : ""}${extra}`}
-    onDragStart={e => e.dataTransfer!.setData("text/plain", JSON.stringify({ box, id: row.id }))} onDragOver={e => { if (linked && !extra) e.preventDefault(); }} onDrop={e => drop(e, box, row)}
-    onPointerEnter={() => setHover(row)} onPointerLeave={() => setHover(null)} onDblClick={() => { if (linked && box === ownId && slotOf(kindOf(row))) void equip(row, !row.equipped); }} onClick={() => { setPick({ box, id: row.id }); setCount(1); }}>
+  const cell = (row: Stock, box: string, extra = "") => <button key={row.id} draggable aria-label={row.name} class={`cell${pick?.id === row.id && pick.box === box ? " on" : ""}${row.equipped && !extra ? " worn" : ""}${extra}`}
+    onDragStart={e => e.dataTransfer!.setData("text/plain", JSON.stringify({ box, id: row.id }))} onDragOver={e => { if (!extra) e.preventDefault(); }} onDrop={e => drop(e, box, row)}
+    onPointerEnter={() => setHover(row)} onPointerLeave={() => setHover(null)} onDblClick={() => { if (box === ownId && slotOf(kindOf(row))) void equip(row, !row.equipped); }} onClick={() => { setPick({ box, id: row.id }); setCount(1); }}>
     <Art name={row.name} english={row.entry?.english} icon={itemGlyph(row.name)} color="#e6c88c" />{!extra && <span>{row.name}</span>}{row.quantity > 1 && <b>{row.quantity}</b>}</button>;
   const coins = (box: string) => <div class="coins">{(boxes[box]?.items ?? []).filter(i => i.kind === "currency" && (box === ownId || i.quantity > 0)).sort((a, b) => Object.keys(COINS).indexOf(a.coin!) - Object.keys(COINS).indexOf(b.coin!)).map(i => <button key={i.id} title={i.name} style={{ "--c": COINS[i.coin!]?.[1] } as any} class={pick?.id === i.id && pick.box === box ? "on" : ""} onClick={() => { setPick({ box, id: i.id }); setCount(i.quantity); }}>{i.quantity} {COINS[i.coin!]?.[0]}</button>)}</div>;
   const matches = (row: Stock) => (shelf === "all" || shelfOf(kindOf(row)) === shelf) && (!text.trim() || `${row.name} ${row.entry?.english ?? ""}`.toLowerCase().includes(text.trim().toLowerCase()));
-  const zone = (id: string) => ({ class: `zone${over === id ? " over" : ""}`, onDragOver: (e: DragEvent) => { if (linked) { e.preventDefault(); setOver(id); } }, onDragLeave: () => setOver(""), onDrop: (e: DragEvent) => drop(e, id) });
+  const zone = (id: string) => ({ class: `zone${over === id ? " over" : ""}`, onDragOver: (e: DragEvent) => { e.preventDefault(); setOver(id); }, onDragLeave: () => setOver(""), onDrop: (e: DragEvent) => drop(e, id) });
 
   const picked = pick && boxes[pick.box]?.items.find(i => i.id === pick.id), focus = hover ?? picked, about = focus && focus.kind === "item" ? describe(focus, unit?.card) : null;
-  const usable = picked && picked.kind === "item" && itemAction(picked), wearable = picked && slotOf(kindOf(picked)), locked = busy || !linked;
+  const usable = picked && picked.kind === "item" && itemAction(picked), wearable = picked && slotOf(kindOf(picked)), locked = busy;
   const weight = own ? stockWeight(own) : 0, max = unit?.load?.max ?? 0, str = unit?.load?.str ?? 10, heavy = weight > max ? "超重，速度降为 5 尺" : weight > str * 10 ? "重载" : weight > str * 5 ? "轻载" : "";
   const worn = (slot: Slot) => mine.filter(i => i.equipped && slotOf(kindOf(i)) === slot);
   const inSlot = (slot: Slot, index: number) => { const rows = worn(slot); if (slot !== "melee") return rows[index]; const shield = rows.find(r => kindOf(r) === "shield"), arms = rows.filter(r => r !== shield); return index ? shield ?? arms[1] : arms[0]; };
   const views: (readonly [View, string])[] = [["gear", "装备"], ["bag", "背包"], ["stash", "公共仓库"]], show = (v: View) => !phone || view === v;
 
   return <div class="panel col">
-    <Head title={who ? `${who} 的背包` : "背包"} panel="bag" handle={head}>{!linked && <button class="btn" onClick={openAccount}>{cloudSession() ? "等待房主登录" : "登录后可管理"}</button>}</Head>
+    <Head title={who ? `${who} 的背包` : "背包"} panel="bag" handle={head} />
     {error && <div class="error" role="alert">{error}</div>}
     {phone && <Choices label="视图" value={view} options={views} onChange={setView} />}
     <div class={`satchel${own ? "" : " bare"}`}>
       {own && unit && show("gear") && <section class="doll">
-        <div class="body">{DOLL.map(([slot, i, name, icon]) => { const row = inSlot(slot, i), main = i && !row ? inSlot(slot, 0) : undefined, ghost = main && twoHanded(main); return <div key={slot + i} class={`peg ${slot}${i}`} title={row ? undefined : name} onDragOver={e => { if (linked) e.preventDefault(); }} onDrop={e => drop(e, own.id, "wear")}>{row ? cell(row, own.id, " fit") : <span class={ghost ? "ghosted" : ""}><Glyph name={ghost ? itemGlyph(main.name) : icon} /></span>}</div>; })}
+        <div class="body">{DOLL.map(([slot, i, name, icon]) => { const row = inSlot(slot, i), main = i && !row ? inSlot(slot, 0) : undefined, ghost = main && twoHanded(main); return <div key={slot + i} class={`peg ${slot}${i}`} title={row ? undefined : name} onDragOver={e => { e.preventDefault(); }} onDrop={e => drop(e, own.id, "wear")}>{row ? cell(row, own.id, " fit") : <span class={ghost ? "ghosted" : ""}><Glyph name={ghost ? itemGlyph(main.name) : icon} /></span>}</div>; })}
           <img src={unit.image} alt="" /><strong class="ac serif" title="护甲等级">{unit.ac}</strong></div>
       </section>}
       {own && show("bag") && <section {...zone(own.id)}>

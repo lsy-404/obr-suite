@@ -1,5 +1,5 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { cloudJson, roomLinked, roomPath } from "../../cloud";
+import { cloudJson, roomPath } from "../../cloud";
 import { BC_LOG_CHANGED, BATTLE, type LogEntry } from "./types";
 
 const KEEP = 500;
@@ -21,7 +21,6 @@ async function flush() {
   timer = 0;
   const batch = pending;
   pending = [];
-  if (!await roomLinked()) return;
   try { await cloudJson(`${roomPath()}/log`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ entries: batch }) }); }
   catch (error) { console.warn("[battle] log upload failed", error); }
 }
@@ -32,7 +31,6 @@ export function upload(entry: LogEntry): void {
 }
 
 export async function readCloud(): Promise<LogEntry[]> {
-  if (!await roomLinked()) return [];
   const { entries } = await cloudJson<{ entries: LogEntry[] }>(`${roomPath()}/log?limit=200`);
   return entries;
 }

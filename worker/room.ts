@@ -1,20 +1,27 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from './env';
+import { Table } from './table';
 
 const CHUNK = 1_500_000;
 const LOG_KEEP = 5000;
+const MAX_FILES = 500_000_000;
 
+type Row = Record<string, SqlStorageValue>;
 export interface CardRow { id: string; name: string; uploader: string; uploaded_at: string }
+export interface FileRow { id: string; name: string; type: string; mime: string; width: number; height: number; size: number }
 export interface LogEntry { id: string; ts: number; gm: boolean; [key: string]: unknown }
 
 export class Room extends DurableObject<Env> {
   private sql: SqlStorage;
   private ready: boolean;
+  private table: Table;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.ready = !!this.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").toArray().length;
+    this.table = new Table(ctx, this.sql);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
   // 只读访问不建表，避免随意访问写入存储
@@ -27,6 +34,9 @@ export class Room extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS docs (key TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS log (id TEXT PRIMARY KEY, ts REAL NOT NULL, gm INTEGER NOT NULL, json TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS log_ts ON log (ts);
+      CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, mime TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, size INTEGER NOT NULL, ts INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS file_parts (file TEXT NOT NULL, part INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (file, part));
+      ${Table.schema}
     `);
     this.ready = true;
   }
@@ -35,14 +45,70 @@ export class Room extends DurableObject<Env> {
     return this.ready ? this.sql.exec<{ value: string }>('SELECT value FROM meta WHERE key = ?', key).toArray()[0]?.value ?? null : null;
   }
 
-  /** 首个认领者成为房主；其他账户返回 null。 */
-  claim(uid: string): string | null {
-    const owner = this.meta('owner');
-    if (owner) return owner === uid ? this.meta('key') : null;
+  create(uid: string, name: string): boolean {
+    if (this.meta('owner')) return false;
     this.ensure();
     const key = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
-    this.sql.exec("INSERT INTO meta VALUES ('owner', ?), ('key', ?)", uid, key);
-    return key;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("INSERT INTO meta VALUES ('owner', ?), ('key', ?)", uid, key);
+      this.table.create(uid, name, key);
+    });
+    return true;
+  }
+
+  /** 只有房主能删除整个房间。 */
+  async destroy(uid: string): Promise<boolean> {
+    if (this.meta('owner') !== uid) return false;
+    for (const ws of this.ctx.getWebSockets()) ws.close(4004, 'deleted');
+    await this.ctx.storage.deleteAll();
+    this.ready = false;
+    this.table = new Table(this.ctx, this.sql);
+    return true;
+  }
+
+  rename(uid: string, name: string): boolean {
+    if (this.meta('owner') !== uid) return false;
+    this.sql.exec("INSERT OR REPLACE INTO meta VALUES ('name', ?)", name);
+    return true;
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    if (!this.meta('name')) return new Response(null, { status: 404 });
+    const uid = request.headers.get('x-uid')!, name = decodeURIComponent(request.headers.get('x-name')!);
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.table.join(server, uid, name, request.headers.get('x-connection')!);
+    return new Response(null, { status: 101, webSocket: client, headers: { 'sec-websocket-protocol': 'table', 'x-table-name': encodeURIComponent(this.meta('name')!), 'x-table-owner': this.meta('owner') === uid ? '1' : '0' } });
+  }
+  webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void { if (typeof message === 'string') this.table.receive(ws, message); }
+  webSocketClose(ws: WebSocket): void { this.table.leave(ws); }
+  webSocketError(ws: WebSocket): void { this.table.leave(ws); }
+
+  listFiles(): FileRow[] {
+    return this.ready ? this.sql.exec<FileRow & Row>('SELECT id, name, type, mime, width, height, size FROM files ORDER BY ts DESC').toArray() : [];
+  }
+  writeFile(file: FileRow, data: Uint8Array): boolean {
+    this.ensure();
+    if (this.sql.exec<{ n: number }>('SELECT COALESCE(SUM(size), 0) AS n FROM files').one().n + file.size > MAX_FILES) return false;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('INSERT INTO files VALUES (?, ?, ?, ?, ?, ?, ?, ?)', file.id, file.name, file.type, file.mime, file.width, file.height, file.size, Date.now());
+      for (let i = 0; i * CHUNK < data.length; i++) this.sql.exec('INSERT INTO file_parts VALUES (?, ?, ?)', file.id, i, data.slice(i * CHUNK, (i + 1) * CHUNK));
+    });
+    return true;
+  }
+  readFile(id: string): { mime: string; data: Uint8Array } | null {
+    const row = this.ready ? this.sql.exec<{ mime: string }>('SELECT mime FROM files WHERE id = ?', id).toArray()[0] : undefined;
+    return row ? { mime: row.mime, data: this.join('SELECT data FROM file_parts WHERE file = ? ORDER BY part', id) } : null;
+  }
+  deleteFile(id: string): void {
+    this.sql.exec('DELETE FROM files WHERE id = ?', id);
+    this.sql.exec('DELETE FROM file_parts WHERE file = ?', id);
+  }
+  private join(query: string, id: string): Uint8Array {
+    const parts = this.sql.exec<{ data: ArrayBuffer }>(query, id).toArray().map(r => new Uint8Array(r.data));
+    const data = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) { data.set(p, at); at += p.length; }
+    return data;
   }
 
   access(uid: string, key: string): { owner: boolean } | null {
@@ -57,11 +123,7 @@ export class Room extends DurableObject<Env> {
     const row = this.card(id);
     if (!row) return { state: 'missing' };
     if (row.deleted) return { state: 'deleted' };
-    const parts = this.sql.exec<{ data: ArrayBuffer }>('SELECT data FROM parts WHERE card = ? ORDER BY part', id).toArray().map(r => new Uint8Array(r.data));
-    const data = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-    let at = 0;
-    for (const p of parts) { data.set(p, at); at += p.length; }
-    return { state: 'ok', data };
+    return { state: 'ok', data: this.join('SELECT data FROM parts WHERE card = ? ORDER BY part', id) };
   }
 
   /** 已删除的卡返回 null；省略 uploader 时沿用原值。 */

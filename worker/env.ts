@@ -9,7 +9,7 @@ export interface Env {
   UPSTREAM_ORIGIN?: string;
   /** open 可注册，closed 只能登录，off 停用；默认 open。 */
   PASSWORD_LOGIN?: string;
-  /** true 时持有房间密钥即可读写，不需要登录。 */
+  /** true 时收到房间链接的人不登录也能进入。 */
   ALLOW_GUESTS?: string;
   OIDC_ISSUER?: string;
   OIDC_CLIENT_ID?: string;

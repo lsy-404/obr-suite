@@ -107,7 +107,7 @@ export interface TabDef {
   afterRender?: (root: HTMLElement, isGM: boolean) => void;
 }
 
-let activeTab = workbenchSettings ? (featureSettings ? "features" : "appearance") : "support";
+let activeTab = new URLSearchParams(location.search).get("tab") ?? (workbenchSettings ? (featureSettings ? "features" : "appearance") : "support");
 let isGM = false;
 let workbenchVariablesReady = !workbenchSettings;
 // True while the bestiary legacy-image repair is running. A relevant refresh
@@ -347,7 +347,7 @@ const BESTIARY_DESC: BilingualHtml = {
 </ul>`,
 };
 const CHARCARD_DESC: BilingualHtml = {
-  zh: `<p>在车卡网站编辑角色，导出<b>完整 JSON 备份</b>，再上传到插件。网站与枭熊共用一种 JSON，旧枭熊 JSON 仍可导入。</p><ul><li>通过「角色卡界面」或 CapsLock 打开五页阅读器。</li><li>拖入 JSON / XLSX 或点击上传；卡旁 ↻ 可用新文件更新。</li><li>旧插件提供角色阅读与棋子绑定；编辑角色请前往车卡网站。</li><li>暂时恢复原 2014 / 2024 悲灵角色卡 XLSX 导入；不支持 .xls。</li></ul>`,
+  zh: `<p>在车卡网站编辑角色，导出<b>完整 JSON 备份</b>，再上传到房间。枭熊版的旧 JSON 也能导入。</p><ul><li>通过「角色卡界面」或 CapsLock 打开五页阅读器。</li><li>拖入 JSON / XLSX 或点击上传；卡旁 ↻ 可用新文件更新。</li><li>旧插件提供角色阅读与棋子绑定；编辑角色请前往车卡网站。</li><li>暂时恢复原 2014 / 2024 悲灵角色卡 XLSX 导入；不支持 .xls。</li></ul>`,
   en: `<p>Create and edit a character on the website, then upload its <b>complete JSON backup</b>. The website and Owlbear share one format; legacy Owlbear JSON is still accepted.</p><ul><li>Open the five-page reader from Character Cards or CapsLock.</li><li>Drop or upload JSON / XLSX; use ↻ to update it from a new file.</li><li>Edit characters on the website. XLSX import is temporarily restored for the supported 2014 / 2024 Chinese sheet templates; .xls is not supported.</li></ul>`,
 };
 const INITIATIVE_DESC: BilingualHtml = {
@@ -640,7 +640,7 @@ const SEARCH_DESC: BilingualHtml = {
 // "don't do that" rules now explicitly called out below so an AI
 // won't produce data the plugin can't consume.
 const AI_PROMPT_TEMPLATE: Record<Language, string> = {
-  zh: `你是一个 D&D 5E 数据格式工程师。请把我下面提供的怪物 / 法术 / 物品资料，转换为符合 5etools 数据规范的 JSON 文件，可直接通过"📁 本地内容"导入到枭熊插件（无需托管）。
+  zh: `你是一个 D&D 5E 数据格式工程师。请把我下面提供的怪物 / 法术 / 物品资料，转换为符合 5etools 数据规范的 JSON 文件，可直接通过"📁 本地内容"导入到本站（无需托管）。
 
 输出要求：
 1. 按以下顶层结构产出 JSON 文件（整个文件就是一个 JSON 对象，顶层只有一个键）：
@@ -695,7 +695,7 @@ My content follows:
 };
 
 const AI_PROMPT_MD_TEMPLATE: Record<Language, string> = {
-  zh: `你是一个 D&D 5E 数据格式工程师。请把我下面提供的怪物资料，转换为枭熊插件支持的 Markdown 格式（可直接通过"📁 本地内容 → 导入 MD 文件"导入，每个文件包含一个怪物）。
+  zh: `你是一个 D&D 5E 数据格式工程师。请把我下面提供的怪物资料，转换为本站支持的 Markdown 格式（可直接通过"📁 本地内容 → 导入 MD 文件"导入，每个文件包含一个怪物）。
 
 输出格式严格如下：
 
@@ -3188,7 +3188,7 @@ const TABS: TabDef[] = [
     body: {
       zh: `<p><b>DM 专用调试工具</b>。开启后 OBR 工具栏会出现一个望远镜图标。激活该工具，<b>选中任何物体</b>都会在物体旁弹出一个气泡，列出该物体上所有 metadata（按命名空间分组）和 OBR 原生字段（位置 / 缩放 / 旋转 / layer / locked / visible 等）。</p>
 <ul>
-  <li><b>分组标签</b>：<span style="color:#c89251">枭熊</span>（套件自身的元数据，如 bestiary slug、portals 数据、character cards 列表等）/ <span style="color:#e088b6">外部</span>（Stat Bubbles for D&amp;D、Smoke! 等第三方插件）/ <span style="color:#6fdc94">原生</span>（OBR 原生 Item 字段）。</li>
+  <li><b>分组标签</b>：<span style="color:#c89251">套件</span>（套件自身的元数据，如 bestiary slug、portals 数据、character cards 列表等）/ <span style="color:#e088b6">外部</span>（Stat Bubbles for D&amp;D、Smoke! 等第三方插件）/ <span style="color:#6fdc94">原生</span>（OBR 原生 Item 字段）。</li>
   <li><b>实时刷新</b>：物体被改动时气泡内容自动更新。</li>
   <li><b>动态高度</b>：内容多就撑高（最高 85% 视口），少就缩小，支持滚动。</li>
   <li><b>用例</b>：排查"为什么这个 token 的血量条不正常显示"、"哪个插件给这个 token 加了 metadata"、"它的 attachedTo 指向哪个 item"。</li>
@@ -3325,16 +3325,9 @@ const TABS: TabDef[] = [
     en: `${ICONS.box} Three-Dragon Ante`,
     dynamicBody: (lang) => {
       const en = lang === "en";
-        // The independently deployed table is currently in public testing.
-        // Both Suite channels must link to the actual published manifest.
-        const url = "https://dnd.center/3-dragon/manifest.json";
-      return `<h3>${en ? "A separate card table" : "独立的酒馆牌桌"}</h3>
-        <p>${en ? "Install Three-Dragon Ante in this room when your table wants to play. It has its own entry and does not need Full Suite to stay open." : "想打牌时，由 DM 将三龙牌安装到房间。它有自己的入口，无需依赖套件窗口。"}</p>
-          <a class="layout-editor-btn" href="${url}" target="_blank" rel="noopener">${en ? "Three-Dragon Ante extension address" : "三龙牌插件地址"}</a>
-          <p><code>${url}</code></p>
+      return `<h3>${en ? "Three-Dragon Ante" : "三龙牌"}</h3>
           <button id="recover-historical-three-dragon" class="layout-editor-btn">${en?'Recover a historical table in this room':'恢复此房间的旧版牌局'}</button>
-          <p>${en?'Only opens an existing historical table. Missing private hands and decks are never reconstructed.':'仅打开已有旧版牌局；缺少原浏览器私有手牌和牌库时会提示恢复，不会重建或清桌。'}</p>
-        <p>${en ? "Legendary Edition base game for 2–6 players, with a guided practice table. Uses Owlbear room messages; the host browser runs and saves the game." : "Legendary Edition 基础版，2–6 人，含新手实战引导。通过枭熊房间消息联网，主持人的浏览器运行和保存牌局。"}</p>`;
+          <p>${en?'Only opens an existing historical table. Missing private hands and decks are never reconstructed.':'仅打开已有旧版牌局；缺少原浏览器私有手牌和牌库时会提示恢复，不会重建或清桌。'}</p>`;
     },
   },
   {
@@ -3343,37 +3336,6 @@ const TABS: TabDef[] = [
     en: `${ICONS.box} World Pack`,
     dynamicBody: (lang) => {
       const isZh = lang === "zh";
-      // Hard-coded high-contrast palette for the binding warning so
-      // it stands out against the body's neutral background even
-      // when the user customises the theme.
-      const warnBox = `
-        <div style="margin:10px 0 14px;padding:10px 12px;border-radius:7px;
-                    background:linear-gradient(180deg, rgba(231,76,60,0.14), rgba(245,166,35,0.10));
-                    border:1px solid rgba(231,76,60,0.55);
-                    font-size:12.5px;line-height:1.7">
-          ${isZh
-            ? `<div style="color:#e74c3c;font-weight:700;font-size:13px;margin-bottom:4px">⚠️ 关键提示：图片为<u>直接引用</u>，不复制</div>
-               <div style="color:var(--text)">
-                 .fobr 里所有图片（地图 / token / 立绘）都是 <b style="color:#f5a623">直接引用世界包制作者的 OBR 图床 URL</b>，<b style="color:#f5a623">不会复制图片本身</b>。这意味着：
-                 <ul style="margin:6px 0 0 22px">
-                   <li><b style="color:#e74c3c">高度绑定</b>：玩家加载这个 .fobr 时，浏览器会去抓<b>制作者的 OBR 图片库</b>。</li>
-                   <li><b style="color:#e74c3c">不可替代</b>：制作者一旦在自己 OBR 库里<b>删掉、替换、改名</b>这些图片，所有人导入时<b>对应物体的图片就会缺失（404 / 占位）</b>。</li>
-                   <li><b style="color:#f5a623">建议</b>：作为世界包制作者，请把这个 .fobr 用到的所有图片<b>单独存一份"不可改动"的资源</b>在你的 OBR 库里。</li>
-                   <li><b style="color:#f5a623">建议</b>：作为玩家，请<b>先确认从可信来源拿到的 .fobr</b>，再导入。</li>
-                 </ul>
-               </div>`
-            : `<div style="color:#e74c3c;font-weight:700;font-size:13px;margin-bottom:4px">⚠️ Critical: images are <u>referenced</u>, not copied</div>
-               <div style="color:var(--text)">
-                 Every image in a .fobr (maps / tokens / portraits) is a <b style="color:#f5a623">direct URL reference into the creator's OBR asset library</b>; the bytes are <b style="color:#f5a623">never copied</b>. This means:
-                 <ul style="margin:6px 0 0 22px">
-                   <li><b style="color:#e74c3c">Tight binding</b>: when a player loads the .fobr, their browser fetches images straight from the <b>creator's OBR library</b>.</li>
-                   <li><b style="color:#e74c3c">Irreplaceable</b>: if the creator <b>deletes, replaces or renames</b> any of those images, every imported scene loses the corresponding asset (404 / fallback).</li>
-                   <li><b style="color:#f5a623">For creators</b>: keep an "untouchable" copy of every asset used by your .fobr in your OBR library.</li>
-                   <li><b style="color:#f5a623">For players</b>: only import .fobr files from sources you trust.</li>
-                 </ul>
-               </div>`}
-        </div>`;
-
       return `
         <h3>${isZh ? "世界包（.fobr）" : "World Pack (.fobr)"}</h3>
         <p style="line-height:1.7">${
@@ -3381,7 +3343,6 @@ const TABS: TabDef[] = [
             ? "把当前场景的<b>所有内容</b>打包成单文件 <code>.fobr</code>：每一个 item（地图、token、墙、迷雾、灯光、绘制、文字…）+ <b>scene metadata</b>（套件状态、传送门、bestiary 共享数据…），可选包含<b>房间元数据</b>（套件设置、<b>人物卡列表</b>等跨 scene 数据）。位置 / 缩放 / 旋转 / metadata 全部一字不差往返。"
             : "Pack the <b>entire current scene</b> into a single <code>.fobr</code> file: every item (maps, tokens, walls, fog, lights, drawings, text…) plus <b>scene metadata</b> (suite state, portals, bestiary shared data…) and optionally <b>room metadata</b> (suite settings, <b>character cards list</b>, other cross-scene data). Positions / scale / rotation / metadata all round-trip verbatim."
         }</p>
-        ${warnBox}
 
         <h3 style="margin-top:14px">${isZh ? "导出" : "Export"}</h3>
         <div class="row" style="margin-top:6px">
@@ -3392,6 +3353,15 @@ const TABS: TabDef[] = [
               : "Off by default. When ON, the .fobr also carries the <b>room-scoped data</b> — full character-cards list, suite settings, contributor list, etc. Use for handing off a whole room to another DM; keep OFF for sharing a single map."}</div>
           </div>
           <button class="tog" id="wp-include-room" type="button" aria-pressed="false"></button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <div class="lbl">
+            ${isZh ? "把图片写进文件" : "Write images into the file"}
+            <div class="desc">${isZh
+              ? "关闭时文件只记录图片网址，可以直接导入枭熊房间，原房间和图片需要保留；开启时文件自带图片，只能导入本站。"
+              : "Off: the file keeps image URLs and imports into Owlbear Rodeo as is, as long as this room and its images remain. On: the file carries the images and imports into this site only."}</div>
+          </div>
+          <button class="tog" id="wp-embed" type="button" aria-pressed="false"></button>
         </div>
         <div class="row" style="margin-top:10px">
           <button id="wp-btn-export" class="btn-primary" type="button" ${isGM ? "" : "disabled"}>
@@ -3452,6 +3422,13 @@ const TABS: TabDef[] = [
         includeRoomBtn.classList.toggle("on", includeRoomMeta);
         includeRoomBtn.setAttribute("aria-pressed", includeRoomMeta ? "true" : "false");
       });
+      let embedImages = false;
+      const embedBtn = root.querySelector<HTMLButtonElement>("#wp-embed");
+      embedBtn?.addEventListener("click", () => {
+        embedImages = !embedImages;
+        embedBtn.classList.toggle("on", embedImages);
+        embedBtn.setAttribute("aria-pressed", String(embedImages));
+      });
       const applyRoomBtn = root.querySelector<HTMLButtonElement>("#wp-import-room");
       applyRoomBtn?.addEventListener("click", () => {
         applyRoomMeta = !applyRoomMeta;
@@ -3472,10 +3449,7 @@ const TABS: TabDef[] = [
             "./modules/worldPack/exporter"
           );
           const result = await exportScene({
-            // Image embedding is permanently OFF — OBR rejects items
-            // with image.url > 2048 chars on import, so embedded packs
-            // can't round-trip. World packs always rely on URL refs.
-            embedImages: false,
+            embedImages,
             includeRoomMetadata: includeRoomMeta,
             onProgress: (p: ExportProgress) => {
               if (p.phase === "encoding") {

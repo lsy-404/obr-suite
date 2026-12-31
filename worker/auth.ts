@@ -40,8 +40,10 @@ export async function session(env: Env, user: User) {
   return { token: await seal(env, 'session', { uid: user.uid, name: user.name }, exp), exp, user: { uid: user.uid, name: user.name } };
 }
 export async function currentUser(c: Ctx): Promise<User | null> {
-  const token = /^Bearer (\S+)$/.exec(c.req.header('authorization') ?? '')?.[1];
-  const s = await open<User>(c.env, 'session', token);
+  return userOf(c.env, /^Bearer (\S+)$/.exec(c.req.header('authorization') ?? '')?.[1]);
+}
+export async function userOf(env: Env, token?: string): Promise<User | null> {
+  const s = await open<User>(env, 'session', token);
   return s && { uid: s.uid, name: s.name };
 }
 
@@ -72,7 +74,7 @@ export async function ssoStart(c: Ctx) {
   if (!ssoReady(c.env)) return page(c, 'SSO 尚未配置', 404);
   // 只接受本站脚本发起的跳转，防止用他人生成的链接骗取会话
   const site = c.req.header('sec-fetch-site');
-  if (site && site !== 'same-origin') return page(c, '请从扩展内打开登录窗口', 403);
+  if (site && site !== 'same-origin') return page(c, '请从网站内打开登录窗口', 403);
   const ticket = c.req.query('ticket') ?? '';
   if (!/^[A-Za-z0-9_-]{43}$/.test(ticket)) return page(c, '登录链接无效', 400);
   const config = await discover(c.env);

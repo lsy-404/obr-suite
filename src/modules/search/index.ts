@@ -28,8 +28,8 @@ registerPanelBbox(PANEL_IDS.search, async () => {
     const sizeOverride = getPanelSize(PANEL_IDS.search);
     const w = sizeOverride?.width ?? BAR_W_IDLE;
     const h = sizeOverride?.height ?? BAR_H_IDLE;
-    const anchorRight = vw - RIGHT_OFFSET + userOff.dx;
-    const anchorTop = TOP_OFFSET + userOff.dy;
+    const anchorRight = vw - restingPlace(vw).right + userOff.dx;
+    const anchorTop = restingPlace(vw).top + userOff.dy;
     return {
       left: anchorRight - w,
       top: anchorTop,
@@ -65,8 +65,8 @@ const URL = assetUrl("search-bar.html");
 // doesn't need to be wider than the row.
 const BAR_W_IDLE = 280;
 const BAR_H_IDLE = 40;
-const RIGHT_OFFSET = 200;
-const TOP_OFFSET = 12;
+// 窄屏放在顶栏和先攻栏下方
+const restingPlace = (vw: number) => vw < 760 ? { right: 8, top: 108 } : { right: 200, top: 12 };
 
 function isMobileDevice(): boolean {
   const ua = navigator.userAgent || "";
@@ -163,10 +163,10 @@ async function computeOrigin(): Promise<{
   const w = sizeOverride?.width ?? BAR_W_IDLE;
   const h = sizeOverride?.height ?? BAR_H_IDLE;
 
-  // Default position: top-RIGHT corner inset by RIGHT_OFFSET / TOP_OFFSET.
+  // Default position: top-RIGHT corner, see restingPlace.
   // user offsets shift the bar around without changing the anchor.
-  const defLeft = vw - RIGHT_OFFSET - w + userOff.dx;
-  const defTop = TOP_OFFSET + userOff.dy;
+  const defLeft = vw - restingPlace(vw).right - w + userOff.dx;
+  const defTop = restingPlace(vw).top + userOff.dy;
   const cx = defLeft + w / 2;
   const cy = defTop + h / 2;
 

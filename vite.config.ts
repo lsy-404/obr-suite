@@ -156,7 +156,7 @@ export default defineConfig(({ command }) => ({
         "battle-spells": resolve(__dirname, "battle-spells.html"),
         "battle-master": resolve(__dirname, "battle-master.html"),
         glossary: resolve(__dirname, "glossary.html"),
-        account: resolve(__dirname, "account.html"),
+        table: resolve(__dirname, "table.html"),
         "boss-bar": resolve(__dirname, "boss-bar.html"),
         "boss-bar-v131": resolve(__dirname, "boss-bar-v131.html"),
         // Shared music controls; playback lives in the background module.

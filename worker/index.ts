@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { accounts, currentUser, guestsAllowed, passwordMode, session, ssoClaim, ssoFinish, ssoReady, ssoStart, type App } from './auth';
+import { accounts, currentUser, guestsAllowed, passwordMode, session, ssoClaim, ssoFinish, ssoReady, ssoStart, userOf, type App } from './auth';
 import type { Env, User } from './env';
 import type { CardRow, LogEntry } from './room';
 import { parseXlsx } from './xlsx';
@@ -7,7 +7,7 @@ import { parseXlsx } from './xlsx';
 export { Accounts } from './accounts';
 export { Room } from './room';
 
-const MAX_CARD = 5_000_000, MAX_XLSX = 20_000_000, MAX_DOCUMENT = 1_500_000, MAX_LOG_BODY = 1_000_000;
+const MAX_CARD = 5_000_000, MAX_XLSX = 20_000_000, MAX_DOCUMENT = 1_500_000, MAX_LOG_BODY = 1_000_000, MAX_FILE = 20_000_000;
 const CARD_ID = /^[A-Za-z0-9_-]{1,100}$/;
 const CHM = 'https://5echm.kagangtuya.top/';
 const DEFAULT_UPSTREAM = 'https://obr.dnd.center';
@@ -23,7 +23,6 @@ const text = (b: Uint8Array) => new TextDecoder().decode(b);
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
 function roomStub(env: Env, id: string) {
-  // 与扩展端的房间号清洗一致，让认领与角色卡落在同一个实例
   const name = id.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 64);
   return name ? env.ROOM.get(env.ROOM.idFromName(name)) : null;
 }
@@ -109,14 +108,54 @@ app.get('/api/auth/me', async c => {
   return user ? c.json({ user }) : c.json({ error: '请先登录' }, 401);
 });
 
-app.post('/api/rooms/:room/claim', async c => {
+const sha256Hex = async (text: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('');
+const tableName = (body: unknown) => isObject(body) && typeof body.name === 'string' ? body.name.trim().slice(0, 60) : '';
+app.get('/api/tables', async c => {
+  const user = await currentUser(c);
+  return user ? c.json({ tables: await accounts(c.env).tables(user.uid) }) : c.json({ error: '请先登录' }, 401);
+});
+app.post('/api/tables', async c => {
   const user = await currentUser(c);
   if (!user) return c.json({ error: '请先登录' }, 401);
-  const stub = roomStub(c.env, c.req.param('room'));
-  if (!stub) return c.json({ error: '房间号无效' }, 400);
-  if (!await accounts(c.env).allow(`room:${user.uid}`, 30)) return c.json({ error: '请求太频繁，请稍后再试' }, 429);
-  const key = await stub.claim(user.uid);
-  return key ? c.json({ key }) : c.json({ error: '这个房间已被其他账户认领' }, 409);
+  if (!await accounts(c.env).allow(`create:${user.uid}`, 10)) return c.json({ error: '请求太频繁，请稍后再试' }, 429);
+  const name = tableName(await readJson(c, 1024)) || `${user.name}的房间`;
+  const room = crypto.randomUUID().replaceAll('-', '').slice(0, 20);
+  await roomStub(c.env, room)!.create(user.uid, name);
+  await accounts(c.env).visit(user.uid, room, name, true);
+  return c.json({ room });
+});
+app.patch('/api/tables/:room', async c => {
+  const user = await currentUser(c), room = c.req.param('room'), name = tableName(await readJson(c, 1024));
+  if (!user) return c.json({ error: '请先登录' }, 401);
+  if (!name) return c.json({ error: '请填写房间名' }, 400);
+  if (!await roomStub(c.env, room)?.rename(user.uid, name)) return c.json({ error: '只有房主能改名' }, 403);
+  await accounts(c.env).visit(user.uid, room, name, true);
+  return c.json({ ok: true });
+});
+/** 房主删除整个房间，其他人只从自己的列表移除。 */
+app.delete('/api/tables/:room', async c => {
+  const user = await currentUser(c), room = c.req.param('room');
+  if (!user) return c.json({ error: '请先登录' }, 401);
+  await roomStub(c.env, room)?.destroy(user.uid);
+  await accounts(c.env).forget(user.uid, room);
+  return c.json({ ok: true });
+});
+app.get('/api/rooms/:room/socket', async c => {
+  if (c.req.header('upgrade') !== 'websocket') return c.json({ error: '需要 WebSocket' }, 426);
+  if (c.req.header('origin') !== new URL(c.req.url).origin) return c.json({ error: '来源不正确' }, 403);
+  const [, token = '', guest = ''] = (c.req.header('sec-websocket-protocol') ?? '').split(',').map(x => x.trim());
+  let user = await userOf(c.env, token);
+  if (!user) {
+    const name = (c.req.query('name') ?? '').trim().slice(0, 24);
+    if (!guestsAllowed(c.env) || !/^[a-f0-9]{32}$/.test(guest) || !name) return c.json({ error: '请先登录' }, 401);
+    // 玩家编号对全桌可见，访客口令只以摘要形式出现
+    user = { uid: `guest-${(await sha256Hex(guest)).slice(0, 32)}`, name };
+  }
+  const stub = roomStub(c.env, c.req.param('room')), connection = c.req.query('connection') ?? '';
+  if (!stub || !/^[a-f0-9-]{36}$/.test(connection)) return c.json({ error: '房间号无效' }, 400);
+  const res = await stub.fetch('https://room/', { headers: { upgrade: 'websocket', 'x-uid': user.uid, 'x-name': encodeURIComponent(user.name), 'x-connection': connection } });
+  if (res.status === 101 && !user.uid.startsWith('guest-')) c.executionCtx.waitUntil(accounts(c.env).visit(user.uid, c.req.param('room'), decodeURIComponent(res.headers.get('x-table-name')!), res.headers.get('x-table-owner') === '1'));
+  return res;
 });
 
 /** 房间内的受保护操作：要求持有房间密钥，未开放访客时还要求登录。 */
@@ -126,8 +165,39 @@ async function member(c: Ctx, roomId: string) {
   const stub = roomStub(c.env, roomId);
   if (!stub) return c.json({ error: '房间号无效' }, 400);
   const access = await stub.access(user?.uid ?? '', c.req.header('x-room-key') ?? '');
-  return access ? { stub, owner: access.owner } : c.json({ error: '房间密钥不正确，请让房主登录账户后重试' }, 403);
+  return access ? { stub, owner: access.owner } : c.json({ error: '房间密钥不正确，请重新进入房间' }, 403);
 }
+
+const IMAGES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'];
+app.get('/api/rooms/:room/files', async c => {
+  const m = await member(c, c.req.param('room'));
+  return m instanceof Response ? m : c.json({ files: await m.stub.listFiles() });
+});
+app.post('/api/rooms/:room/files', async c => {
+  const m = await member(c, c.req.param('room'));
+  if (m instanceof Response) return m;
+  const mime = c.req.header('content-type') ?? '', width = Number(c.req.query('width')), height = Number(c.req.query('height'));
+  if (!IMAGES.includes(mime) || !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) return c.json({ error: '只支持 PNG、JPEG、WebP、GIF 和 AVIF 图片' }, 400);
+  const data = await readBody(c.req.raw.body, MAX_FILE);
+  if (!data?.length) return c.json({ error: '图片超过 20 MB' }, 413);
+  const file = { id: newCardId() + newCardId(), name: (c.req.query('name') ?? '').slice(0, 100), type: (c.req.query('type') ?? 'CHARACTER').slice(0, 20), mime, width, height, size: data.length };
+  return await m.stub.writeFile(file, data) ? c.json(file) : c.json({ error: '这个房间的图片已超过 500 MB' }, 413);
+});
+app.delete('/api/rooms/:room/files/:file', async c => {
+  const m = await member(c, c.req.param('room'));
+  if (m instanceof Response) return m;
+  await m.stub.deleteFile(c.req.param('file'));
+  return c.json({ ok: true });
+});
+app.get('/files/:room/:file', async c => {
+  const cached = await pages.match(c.req.url);
+  if (cached) return new Response(cached.body, cached);
+  const file = await roomStub(c.env, c.req.param('room'))?.readFile(c.req.param('file'));
+  if (!file) return c.json({ error: '没有这张图片' }, 404);
+  const out = new Response(file.data as Uint8Array<ArrayBuffer>, { headers: { 'content-type': file.mime, 'cache-control': 'public, max-age=31536000, immutable', 'access-control-allow-origin': '*', 'content-security-policy': 'sandbox', 'x-content-type-options': 'nosniff' } });
+  c.executionCtx.waitUntil(pages.put(c.req.url, out.clone()));
+  return out;
+});
 
 const documentKey = /^[a-zA-Z0-9_-]{1,160}$/;
 app.get('/api/rooms/:room/documents/:key', async c => {

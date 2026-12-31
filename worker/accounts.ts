@@ -27,6 +27,7 @@ export class Accounts extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS users (uid TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, salt TEXT, hash TEXT, subject TEXT UNIQUE);
       CREATE TABLE IF NOT EXISTS fails (key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS tickets (ticket TEXT PRIMARY KEY, uid TEXT NOT NULL, name TEXT NOT NULL, exp INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS tables (uid TEXT NOT NULL, room TEXT NOT NULL, name TEXT NOT NULL, owner INTEGER NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (uid, room)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `);
   }
@@ -94,4 +95,13 @@ export class Accounts extends DurableObject<Env> {
     const row = this.sql.exec<{ uid: string; name: string; exp: number }>('DELETE FROM tickets WHERE ticket = ? RETURNING uid, name, exp', ticket).toArray()[0];
     return row && row.exp > Date.now() ? { uid: row.uid, name: row.name } : null;
   }
+
+  /** 同一房间一小时内只刷新一次访问时间，减少写入。 */
+  visit(uid: string, room: string, name: string, owner: boolean): void {
+    this.sql.exec('INSERT INTO tables VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(uid, room) DO UPDATE SET name = ?3, ts = ?5 WHERE name <> ?3 OR ts < ?5 - 3600000', uid, room, name, owner ? 1 : 0, Date.now());
+  }
+  tables(uid: string): { room: string; name: string; owner: number }[] {
+    return this.sql.exec<{ room: string; name: string; owner: number }>('SELECT room, name, owner FROM tables WHERE uid = ? ORDER BY ts DESC LIMIT 200', uid).toArray();
+  }
+  forget(uid: string, room: string): void { this.sql.exec('DELETE FROM tables WHERE uid = ? AND room = ?', uid, room); }
 }

@@ -14,7 +14,6 @@ import { assetUrl } from "./asset-base";
 import { bindPanelDrag, applyDragSide, watchDragSide } from "./utils/panelDrag";
 import { PANEL_IDS } from "./utils/panelLayout";
 import { installDebugOverlay } from "./utils/debugOverlay";
-import { openAccount } from "./modules/account";
 import { BC_TRANSITIONS_OPEN } from "./modules/transitions/protocol";
 
 // Cluster ROW iframe — only rendered while the user has the trigger
@@ -171,8 +170,6 @@ function renderRow() {
     );
   }
 
-  parts.push(btnHTML({ id: "btnAccount", labelHtml: t(lang, "btnAccount"), title: t(lang, "btnAccount") }));
-
   // Popup toggles group (悬浮窗) — bestiary auto-popup + character-card
   // auto-info. Dice-history toggle moved out: it has its own dedicated
   // trigger button at the bottom-right.
@@ -263,7 +260,6 @@ function renderRow() {
   document.getElementById("btnTimeStop")?.addEventListener("click", onTimeStop);
   document.getElementById("btnFocus")?.addEventListener("click", onFocus);
   document.getElementById("btnMusic")?.addEventListener("click", onMusic);
-  document.getElementById("btnAccount")?.addEventListener("click", openAccount);
   document.getElementById("btnTransitions")?.addEventListener("click", () => {
     void OBR.broadcast.sendMessage(BC_TRANSITIONS_OPEN, {}, { destination: "LOCAL" })
       .catch(error => console.warn("[obr-suite] open transitions failed", error));

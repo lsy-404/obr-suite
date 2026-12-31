@@ -1867,7 +1867,7 @@ async function renderSkinsTab(): Promise<void> {
   // effect modal, so the URL HAS to point at an OBR-hosted asset.
   const hintHtml =
     `<div class="skin-hint">` +
-      `⚠ <b>本地电脑文件不能直接用</b> — 必须先把图片 / webm <b>上传到枭熊</b>：` +
+      `⚠ <b>本地电脑文件不能直接用</b> — 必须先把图片 / webm <b>上传到房间</b>：` +
       `把它拖进场景作为「附件」，再右键附件选 <b>「设为我的骰子皮肤」</b>，` +
       `或在下方粘贴该附件的 URL（须为 https:// 开头的绝对地址）。` +
     `</div>`;

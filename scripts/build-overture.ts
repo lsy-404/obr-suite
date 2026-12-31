@@ -39,7 +39,7 @@ const tag = process.env.RELEASE_TAG || `v${json(join(root, 'package.json')).vers
 const repo = `https://github.com/${process.env.GITHUB_REPOSITORY || 'FullPeople/obr-suite'}`;
 writeFileSync(join(out, 'overture.json'), JSON.stringify({
   schema: 2, id: 'obr-suite', name: '全能套装',
-  summary: l('运行在 Cloudflare Workers 上的 Owlbear Rodeo 跑团扩展', 'An Owlbear Rodeo TRPG extension on Cloudflare Workers'),
+  summary: l('运行在 Cloudflare Workers 上的 5E 跑团网站', 'A 5E virtual tabletop website on Cloudflare Workers'),
   homepage: repo, issues: { url: `${repo}/issues/new` },
   version: tag.replace(/^v/, ''), tag, buildTime: process.env.BUILD_TIME || new Date().toISOString(),
   package: { artifact: 'overture.tar.gz', sha256, bytes: archive.length },
@@ -68,12 +68,12 @@ writeFileSync(join(out, 'overture.json'), JSON.stringify({
     { id: 'oidc_client_id', kind: 'text', label: 'OIDC client ID', visibleWhen: withSso, required: true },
     { id: 'oidc_client_secret', kind: 'password', label: 'OIDC client secret', visibleWhen: withSso, help: l('公共客户端留空', 'Leave empty for a public client') },
     { id: 'oidc_name', kind: 'text', label: l('SSO 按钮名称', 'SSO button label'), visibleWhen: withSso },
-    { id: 'guests', kind: 'toggle', visibleWhen: unlessKept, label: l('允许访客', 'Allow guests'), help: l('房间内的玩家不登录也能使用背包和日志；认领房间仍需登录', 'Players in a room can use bags and the log without signing in; claiming a room still needs an account') },
+    { id: 'guests', kind: 'toggle', visibleWhen: unlessKept, label: l('允许访客', 'Allow guests'), help: l('收到房间链接的人填个名字就能进入；新建房间仍需登录', 'Anyone with a room link can enter with just a name; creating rooms still needs an account') },
   ],
   capabilities: ['worker', 'assets', 'secrets', 'domains'],
   steps: [{ id: 'assets', label: l('上传静态资源', 'Upload assets') }, { id: 'worker', label: l('部署 Worker', 'Deploy the Worker'), weight: 2 }, { id: 'domain', label: l('绑定域名', 'Attach the domain'), optional: true }],
   health: { path: '/api/auth/config' },
-  done: { links: [{ label: l('打开安装页', 'Open the install page'), href: '${url}' }] },
+  done: { links: [{ label: l('打开网站', 'Open the website'), href: '${url}' }] },
 }, null, 2));
 writeFileSync(join(out, 'overture.tar.gz.sha256'), `${sha256}  overture.tar.gz\n`);
 console.log(`${tag}  ${(archive.length / 1e6).toFixed(2)} MB  ${sha256}`);

@@ -1,7 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { BC_ACCOUNT_CHANGED, roomLinked } from "../../cloud";
 import { bindPanelDrag } from "../../utils/panelDrag";
 import { PANEL_IDS } from "../../utils/panelLayout";
 import { parseStatInput, patchBubbles } from "../../utils/statEdit";
@@ -75,7 +74,7 @@ function useWidth(ref: { current: HTMLElement | null }, on: unknown): number {
 
 function Bar({ gm }: { gm: boolean }) {
   const state = useBarState(), shown = useUnit(state?.unitId ?? null), unit = shown?.unit, owner = unit ? ownerOf(unit) : "";
-  const [layout, setLayout] = useState<Layout>(() => readLayout("")), [view, setView] = useState<View>("all"), [filter, setFilter] = useState<Filter>({}), [locked, setLocked] = useState(readLock), [linked, setLinked] = useState(false);
+  const [layout, setLayout] = useState<Layout>(() => readLayout("")), [view, setView] = useState<View>("all"), [filter, setFilter] = useState<Filter>({}), [locked, setLocked] = useState(readLock);
   const [lit, setLit] = useState<Action | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null), [spot, setSpot] = useState<Spot | null>(null), [split, setSplit] = useState<{ common: number; item: number } | null>(null);
   const grip = useRef<HTMLDivElement>(null), mid = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null), moved = useRef(false), timer = useRef(0), docs = useMemo(openBags, []);
@@ -83,12 +82,6 @@ function Bar({ gm }: { gm: boolean }) {
 
   useEffect(() => grip.current ? bindPanelDrag(grip.current, PANEL_IDS.battleBar) : undefined, [!unit]);
   useEffect(() => { setLayout(readLayout(owner)); setFilter({}); }, [owner]);
-  useEffect(() => {
-    const check = () => void roomLinked().then(setLinked);
-    check();
-    const offs = [OBR.broadcast.onMessage(BC_ACCOUNT_CHANGED, check), OBR.room.onMetadataChange(check)];
-    return () => offs.forEach(off => off());
-  }, []);
   const holder = useRef(unit);
   holder.current = unit;
   useEffect(() => OBR.broadcast.onMessage(BC_AIM, e => {
@@ -111,7 +104,7 @@ function Bar({ gm }: { gm: boolean }) {
   const rankOf = (a: Action): Slot | null => a.level ? (filter.level && filter.level >= a.level ? pool.find(s => s.level === filter.level) : pool.find(s => s.level >= a.level! && s.current > 0) ?? pool.find(s => s.level === a.level)) ?? null : null;
   const why = (a: Action): string | undefined => {
     const rank = rankOf(a);
-    return (state.inCombat && !mine && !gm ? "还没轮到你" : null) ?? spent(unit, a, state.inCombat) ?? (a.stock && !linked ? "登录后可使用背包物品" : null) ?? (rank && !rank.current ? "法术位已用完" : null) ?? undefined;
+    return (state.inCombat && !mine && !gm ? "还没轮到你" : null) ?? spent(unit, a, state.inCombat) ?? (rank && !rank.current ? "法术位已用完" : null) ?? undefined;
   };
   const passes = (a: Action) => (!filter.cost || a.cost === filter.cost) && (filter.level === undefined || a.group === "spell" && (filter.level ? !!a.level && a.level <= filter.level : !a.level));
 

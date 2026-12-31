@@ -1,11 +1,9 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { BC_ACCOUNT_CHANGED, cloudSession, roomLinked } from "../../cloud";
 import { startSceneSync } from "../../state";
 import { bindPanelDrag } from "../../utils/panelDrag";
 import { PANEL_IDS } from "../../utils/panelLayout";
-import { openAccount } from "../account";
 import { damageType } from "./actions";
 import { editCard } from "./bags";
 import { Art } from "./art";
@@ -23,14 +21,8 @@ const art = (s: Shown) => actionGlyph({ id: "", name: s.name, group: "spell", co
 function Spells() {
   useEffect(startSceneSync, []);
   const state = useBarState(), unit = useUnit(state?.unitId ?? null)?.unit, head = useRef<HTMLElement>(null), lib = useLibrary(allSpells);
-  const [linked, setLinked] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(""), [text, setText] = useState(""), [level, setLevel] = useState(-1), [focus, setFocus] = useState<Shown | null>(null);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [text, setText] = useState(""), [level, setLevel] = useState(-1), [focus, setFocus] = useState<Shown | null>(null);
   useEffect(() => bindPanelDrag(head.current!, PANEL_IDS.battleSpells), []);
-  useEffect(() => {
-    const check = () => void roomLinked().then(setLinked);
-    check();
-    const offs = [OBR.broadcast.onMessage(BC_ACCOUNT_CHANGED, check), OBR.room.onMetadataChange(check)];
-    return () => offs.forEach(off => off());
-  }, []);
   const card = unit?.card, book = useMemo(() => readBook(card), [card]), names = new Set(book.map(s => s.name)), cap = capacity(card), ready = book.filter(s => s.ready && s.level).length;
   const hits = useMemo(() => {
     const rows = (lib.rows ?? []).filter(r => level < 0 || Number(r.raw.level) === level);
@@ -43,10 +35,10 @@ function Spells() {
     catch (e) { setError((e as Error).message); }
     setBusy(false);
   };
-  const locked = busy || !linked, tile = (s: Shown) => { const [icon, color] = art(s); return <span class="tile" style={{ "--c": color } as any}><Art name={s.name} english={s.meta?.english} icon={icon} color={color} /></span>; };
+  const locked = busy, tile = (s: Shown) => { const [icon, color] = art(s); return <span class="tile" style={{ "--c": color } as any}><Art name={s.name} english={s.meta?.english} icon={icon} color={color} /></span>; };
   const watch = (s: Shown) => ({ onPointerEnter: () => setFocus(s), onFocusCapture: () => setFocus(s) });
   return <div class="panel col">
-    <Head title="法表" panel="spells" handle={head}>{!linked && <button class="btn" onClick={openAccount}>{cloudSession() ? "等待房主登录" : "登录后可更换"}</button>}</Head>
+    <Head title="法表" panel="spells" handle={head} />
     {error && <div class="error" role="alert">{error}</div>}
     {!card ? <div class="empty">选中绑定了角色卡的棋子</div> : <div class="codex">
       <section><h2 class="serif">已掌握<small>预备 {ready}{cap ? `/${cap}` : ""}</small></h2><div class="scroll">{RANK.map((name, l) => { const rows = book.filter(s => s.level === l); return rows.length > 0 && <div key={l} class="rank"><h3 class="serif">{name}</h3>{rows.map(s => <div key={s.key} class={`spell${s.ready ? " ready" : ""}`} {...watch(s)}>
