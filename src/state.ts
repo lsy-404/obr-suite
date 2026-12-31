@@ -41,7 +41,8 @@ export type ModuleId =
   | "circleImage"
   | "follow"
   | "musicBoard"
-  | "transform";
+  | "transform"
+  | "battle";
 
 export type DataVersion = "2014" | "2024" | "all";
 export type Language = "zh" | "en";
@@ -216,6 +217,7 @@ export const DEFAULT_STATE: SuiteState = {
     // bestiary binding, no character-card binding). Right-click
     // menu adds / removes the per-token flag. Default ON.
     hpBar: true,
+    battle: true,
     bossBar: true,
     transitions: true,
     // DM-only inspection tool. Opt-in in all channels; useful for

@@ -14,6 +14,7 @@ import { installPanelZoom } from "../../utils/panelZoom";
 import {getLocalLang,onLangChange} from "../../state";
 import {ccText,ccTerm,ccName,ccUnits,ccProperty,abilityKey,abilityName} from "./localization";
 import { renderCardEntries } from "./info-entries";
+import { CLOUD_ORIGIN } from "../../cloud";
 const L=(key:string)=>ccText(key,getLocalLang());
 const term=(value:unknown)=>ccTerm(value,getLocalLang());
 
@@ -460,7 +461,7 @@ async function showCard(cardId: string, roomId: string, itemId:string|null=bound
     const context=await targetContext(target);if(!isCurrent(target))return;
     if(!context.allowed){unmountPanels();renderedTarget=null;lastRendered=null;root.innerHTML=`<div class="err" data-cc-error="unavailable">${L("unavailable")}</div>`;return;}
     let data=cardCache.get(cacheKey(roomId,cardId));
-    if(!data){const response=await fetch(`https://obr.dnd.center/characters/${encodeURIComponent(roomId)}/${encodeURIComponent(cardId)}/data.json`,{cache:"no-store",signal:abort.signal});if(!response.ok)throw Error(`HTTP ${response.status}`);data=await response.json();}
+    if(!data){const response=await fetch(`${CLOUD_ORIGIN}/characters/${encodeURIComponent(roomId)}/${encodeURIComponent(cardId)}/data.json`,{cache:"no-store",signal:abort.signal});if(!response.ok)throw Error(`HTTP ${response.status}`);data=await response.json();}
     if(!isCurrent(target))return;
     cardCache.set(cacheKey(roomId,cardId),data);while(cardCache.size>32)cardCache.delete(cardCache.keys().next().value!);renderedTarget=target;lastRendered={data,live:context.live};
     render(data,cardId,roomId,context.live);
@@ -515,7 +516,7 @@ function render(d: any, cardId: string, roomId: string, live: BubblesData = {},l
   const lvl = d.total_level != null ? `Lv${d.total_level}` : "";
   const sub = [race, cls, lvl].filter(Boolean).join(" ");
 
-  const rawUrl = `https://obr.dnd.center/characters/${encodeURIComponent(roomId)}/${encodeURIComponent(cardId)}/`;
+  const rawUrl = `${CLOUD_ORIGIN}/characters/${encodeURIComponent(roomId)}/${encodeURIComponent(cardId)}/`;
 
   // Stat banner — the shared `mountStatBanner` component (the SAME one
   // the standalone DM resource tracker mounts). It owns the HP / temp HP

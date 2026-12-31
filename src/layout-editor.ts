@@ -77,6 +77,11 @@ const PANEL_LABELS: Record<string, string> = {
   [PANEL_IDS.statusPalette]: "状态调色板",
   [PANEL_IDS.hpBar]: "血条组件",
   [PANEL_IDS.musicBoard]: "音乐板",
+  [PANEL_IDS.battleBar]: "战斗栏",
+  [PANEL_IDS.battleBag]: "背包",
+  [PANEL_IDS.battleLog]: "战斗记录",
+  [PANEL_IDS.battleDamage]: "造成伤害",
+  [PANEL_IDS.battleAsk]: "反应",
 };
 
 // Cluster + initiative auto-fit their inner content; runtime size
@@ -88,6 +93,11 @@ const NON_RESIZABLE = new Set<string>([
   PANEL_IDS.clusterRow,
   PANEL_IDS.initiative,
   PANEL_IDS.search,
+  PANEL_IDS.battleBar,
+  PANEL_IDS.battleBag,
+  PANEL_IDS.battleLog,
+  PANEL_IDS.battleDamage,
+  PANEL_IDS.battleAsk,
 ]);
 
 // 2026-05-16 — per-panel anchor origin (the screen-coord corner that
@@ -441,6 +451,11 @@ OBR.onReady(() => {
     PANEL_IDS.statusPalette,
     PANEL_IDS.hpBar,
     PANEL_IDS.musicBoard,
+    PANEL_IDS.battleBar,
+    PANEL_IDS.battleBag,
+    PANEL_IDS.battleLog,
+  PANEL_IDS.battleDamage,
+  PANEL_IDS.battleAsk,
   ];
   for (const panelId of order) {
     const bbox = bboxMap[panelId];

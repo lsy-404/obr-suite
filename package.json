@@ -11,16 +11,24 @@
     "build:workbench-dev": "node tools/build-workbench-dev.mjs",
     "test:workbench": "node tools/workbench-selftest.mjs",
     "test:bubbles": "node src/modules/bubbles/selftest.mjs",
-    "build:card-viewer": "node tools/build-legacy-card-viewer.mjs"
+    "build:card-viewer": "node tools/build-legacy-card-viewer.mjs",
+    "typecheck": "tsc --noEmit && tsc -p worker/tsconfig.json",
+    "build:site": "node scripts/build-site.ts",
+    "dev:worker": "wrangler dev --port 8799",
+    "deploy": "npm run build:site && wrangler deploy",
+    "package:overture": "node scripts/build-overture.ts"
   },
   "dependencies": {
     "@owlbear-rodeo/sdk": "^3.1.0",
+    "hono": "^5.0.7",
+    "openid-client": "^6.9.1",
     "preact": "^10.29.1",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "three": "0.186.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261229.1",
     "@playwright/test": "1.63.0",
     "@preact/preset-vite": "^2.10.5",
     "@types/react": "^19.1.12",
@@ -28,6 +36,7 @@
     "@types/three": "0.185.4",
     "@vitejs/plugin-basic-ssl": "^2.3.0",
     "typescript": "^6.0.2",
-    "vite": "^8.0.8"
+    "vite": "^8.0.8",
+    "wrangler": "^4.177.0"
   }
 }

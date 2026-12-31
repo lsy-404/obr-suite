@@ -40,6 +40,9 @@ import { setupMusicBoard, teardownMusicBoard } from "./modules/musicBoard";
 import { setupTransform, teardownTransform } from "./modules/transform";
 import { setupCrossSceneCards } from "./modules/cross-scene-cards";
 import { setupPerfWindow } from "./modules/perfWindow";
+import { setupBattle, teardownBattle } from "./modules/battle";
+import { setupGlossary } from "./modules/glossary";
+import { setupAccount } from "./modules/account";
 import { assetUrl } from "./asset-base";
 import { onViewportResize } from "./utils/viewportAnchor";
 import {
@@ -556,6 +559,11 @@ OBR.onReady(() => {
     PANEL_IDS.statusPalette,
     PANEL_IDS.hpBar,
     PANEL_IDS.musicBoard,
+    PANEL_IDS.battleBar,
+    PANEL_IDS.battleBag,
+    PANEL_IDS.battleLog,
+    PANEL_IDS.battleDamage,
+    PANEL_IDS.battleAsk,
   ];
   async function collectLayoutEditorBboxes(): Promise<Record<string, { left: number; top: number; width: number; height: number }>> {
     // One round trip per panel, and there are 13 of them — awaited in
@@ -648,6 +656,7 @@ const modules: Partial<Record<keyof ReturnType<typeof getState>["enabled"], Modu
   portals: { setup: setupPortals, teardown: teardownPortals },
   bubbles: { setup: setupBubbles, teardown: teardownBubbles },
   hpBar: { setup: setupHpBar, teardown: teardownHpBar },
+  battle: { setup: setupBattle, teardown: teardownBattle },
   bossBar: { setup: setupBossBar, teardown: teardownBossBar },
   transitions: { setup: setupTransitions, teardown: teardownTransitions },
   metadataInspector: {
@@ -729,6 +738,10 @@ OBR.onReady(async () => {
   // mirroring is gated on state.crossSceneSyncCards inside the
   // module so it's a no-op when the user hasn't enabled the toggle.
   void setupCrossSceneCards();
+
+  setupAccount();
+
+  setupGlossary();
 
   // Perf window — per-client opt-in via localStorage. The setup call
   // is cheap (just a localStorage read + maybe one popover.open) so

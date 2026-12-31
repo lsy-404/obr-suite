@@ -1,0 +1,8 @@
+.gloss { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.gloss-body { flex: 1; min-height: 0; padding: 8px 12px 12px; font-size: 12.5px; line-height: 1.6; user-select: text; }
+.gloss-body > .rulebook > :is(h1, h2, h3, h4, h5, h6):first-child { display: none; }
+.gloss-body :is(h1, h2, h3, h4, h5, h6) { font-size: 13px; margin: 10px 0 4px; color: var(--gold); }
+.gloss-body p { margin: 0 0 6px; }
+.gloss-body table { border-collapse: collapse; margin: 6px 0; max-width: 100%; display: block; overflow-x: auto; }
+.gloss-body :is(td, th) { border: 1px solid var(--line); padding: 2px 6px; }
+.gloss-body :is(ul, ol) { padding-left: 18px; }

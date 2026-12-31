@@ -8,6 +8,32 @@
 - [最终发布记录](docs/WORKBENCH_RELEASE_191.md)
 - [连续修改资源的183修复与验证边界](docs/WORKBENCH_RESOURCE_183.md)
 
+## Worker 版
+
+一个 Cloudflare Worker 同时提供扩展页面和接口，数据存在两个 SQLite Durable Object，战斗同步走枭熊自己的广播。
+
+```bash
+npm ci
+npm run build:site
+npm run dev:worker
+```
+
+`npm run deploy` 部署到自己的账户，`npm run package:overture` 生成 Overture 部署包（`dist-overture/`）。部署后在枭熊里安装 `https://<域名>/suite/manifest.json`。
+
+| 变量 | 作用 |
+| :-- | :-- |
+| `UPSTREAM_ORIGIN` | 本地没有的角色卡从这里读取，默认 `https://obr.dnd.center` |
+| `OIDC_ISSUER`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET`、`OIDC_NAME` | SSO，回调地址为 `https://<域名>/api/auth/callback` |
+
+## 战斗
+
+- 选中自己能控制的 token 后，底部出现战斗栏、技能栏、背包和战斗记录；按 `Y` 在画布上移动和攻击。
+- 移动、攻击、豁免、施法、伤害和回合都经过同一个事件引擎。有人能做出反应时，对方屏幕弹出询问，30 秒不选视为放弃。
+- 主持人用「捣蛋鬼在哪？」画陷阱或环境区域：伤害、攻击或豁免检定、附加状态、察觉 DC、困难地形，在进入、回合开始或回合结束时结算。
+- 主持人在战斗栏的火焰图标里造成伤害：选预设或填写，掷骰后显示每个目标的结论，可改判再应用。
+- 带下划线的词悬停或点击可看不全书原文；右键技能格看该技能。
+- [规则插件写法](docs/BATTLE_RULES.md)
+
 ## 构建
 
 使用兼容 Node.js 22 的环境。在本项目和 DND-card-web 分别运行 `npm ci`，将 `DND_CARD_WEB_ROOT` 设为网页源码绝对路径，再运行 `npm run build:workbench-dev`。产物为 `dist-workbench-dev`。房间权限与数据持久化仍由 Suite 和服务端校验，前端缓存不能绕过冲突保护。

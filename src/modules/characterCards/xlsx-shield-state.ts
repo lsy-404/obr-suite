@@ -1,4 +1,6 @@
 import { readBooleanFlag } from "./data-normalize.js";
+import { CLOUD_ORIGIN } from "../../cloud";
+import { cardWrite } from "./card-write";
 
 const EOCD_SIG = 0x06054b50;
 const CEN_SIG = 0x02014b50;
@@ -271,7 +273,7 @@ export async function reconcileUploadedCardShieldState(params: {
   assertCurrent();
   if (equipped == null) return false;
 
-  const dataUrl = `https://obr.dnd.center/characters/${encodeURIComponent(params.roomId)}/${encodeURIComponent(params.cardId)}/data.json`;
+  const dataUrl = `${CLOUD_ORIGIN}/characters/${encodeURIComponent(params.roomId)}/${encodeURIComponent(params.cardId)}/data.json`;
   const res = await fetch(dataUrl, { cache: "no-cache", signal: params.signal });
   assertCurrent();
   if (!res.ok) throw new Error(`fetch data.json failed: HTTP ${res.status}`);
@@ -291,7 +293,7 @@ export async function reconcileUploadedCardShieldState(params: {
     },
   };
   const putUrl = `${params.apiBase}/${encodeURIComponent(params.roomId)}/${encodeURIComponent(params.cardId)}/data`;
-  const put = await fetch(putUrl, {
+  const put = await cardWrite(putUrl, {
     method: "PUT",
     signal: params.signal,
     headers: { "Content-Type": "application/json" },

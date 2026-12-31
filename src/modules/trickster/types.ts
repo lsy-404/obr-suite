@@ -1,3 +1,6 @@
+import type { Item } from "@owlbear-rodeo/sdk";
+import type { Hazard } from "../battle/types";
+
 // Trickster zone — shared types + metadata schema.
 //
 // A Trickster is an invisible (or DM-visible) circular trigger zone
@@ -49,6 +52,32 @@ export interface TricksterMeta {
   /** One-shot lock. Set to true by the watcher when the trigger fires;
    *  cleared by the edit popover's "重置" button. */
   fired?: boolean;
+  /** Time stop and camera focus on trigger; on unless false. */
+  pause?: boolean;
+  /** Damage, check and conditions dealt to the triggering token. */
+  hazard?: Hazard;
+  /** When the hazard strikes; entering when absent. */
+  on?: ZoneTrigger[];
+  /** Movement inside costs double. */
+  rough?: boolean;
+  /** Perception DC to notice the hidden zone from 10 feet away. */
+  spot?: number;
+}
+export type ZoneTrigger = "enter" | "turn.start" | "turn.end";
+
+export function readZone(it: Item): TricksterMeta | null {
+  const mm = it.metadata[TRICKSTER_KEY] as any;
+  if (!mm || typeof mm !== "object" || typeof mm.targetMode !== "string") return null;
+  return {
+    ...mm,
+    name: typeof mm.name === "string" ? mm.name : "",
+    radius: typeof mm.radius === "number" && mm.radius > 0 ? mm.radius : 70,
+    visible: mm.visible === true,
+    locked: mm.locked !== false,
+    targetMode: mm.targetMode === "specific" ? "all" : mm.targetMode,
+    oneShot: mm.oneShot !== false,
+    fired: mm.fired === true,
+  };
 }
 
 export interface CreatePrefs {

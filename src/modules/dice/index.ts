@@ -3,7 +3,7 @@ import {WORKBENCH_DEV} from '../../workbench/channel';
 import {setupWorkbenchDice,teardownWorkbenchDice} from '../../workbench/dice';
 import { setPanelOpen } from "../../utils/panelObstacles";
 import OBR, { isImage } from "@owlbear-rodeo/sdk";
-import { getLocalLang } from "../../state";
+import { getLocalLang, getState } from "../../state";
 import { DiceType, DIE_SIDES, DieResult, rollDie, sidesOf } from "./types";
 import {
   readFixedRoll,
@@ -83,7 +83,7 @@ const HISTORY_H = 218;
 // offset which was 5+64+4 px). The panel is inert via
 // disablePointerEvents so this is purely a visual anchor.
 const HISTORY_RIGHT_OFFSET = 5;
-const HISTORY_BOTTOM_OFFSET = 12;
+const historyBottomOffset = () => getState().enabled.battle ? 156 : 12;
 // Broadcast that the history modal is open / closed. Internal-only —
 // no external consumers since the cluster's "投骰记录" toggle and the
 // dedicated trigger button were both removed.
@@ -311,7 +311,7 @@ registerPanelBbox(PANEL_IDS.diceHistory, async () => {
     const w = sizeOverride?.width ?? HISTORY_W;
     const h = sizeOverride?.height ?? HISTORY_H;
     const right = HISTORY_RIGHT_OFFSET - userOff.dx;
-    const bottom = HISTORY_BOTTOM_OFFSET - userOff.dy;
+    const bottom = historyBottomOffset() - userOff.dy;
     return {
       left: vw - right - w,
       top: vh - bottom - h,
@@ -380,7 +380,7 @@ export async function openHistory(mode: "transient" | "all" = "transient"): Prom
     // up and vice versa, eventually pinning it against the opposite
     // edge of the viewport.
     const anchorRight = vw - HISTORY_RIGHT_OFFSET + userOff.dx;
-    const anchorTop = vh - HISTORY_BOTTOM_OFFSET + userOff.dy;
+    const anchorTop = vh - historyBottomOffset() + userOff.dy;
     await emitSideHint(PANEL_IDS.diceHistory);
     if(request!==historyRequest||!historyWanted)return;
     // OBR.popover (not modal) — only the bottom-right rectangle blocks

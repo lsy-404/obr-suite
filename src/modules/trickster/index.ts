@@ -31,6 +31,7 @@ import OBR, { buildImage, Item } from "@owlbear-rodeo/sdk";
 import { getLocalLang } from "../../state";
 import { assetUrl } from "../../asset-base";
 import { turnOnTimeStop } from "../timeStop";
+import { springZone } from "../battle";
 import {
   PLUGIN_ID,
   TRICKSTER_KEY,
@@ -38,6 +39,7 @@ import {
   CreatePrefs,
   TricksterMeta,
   TricksterTargetMode,
+  readZone,
 } from "./types";
 
 const TOOL_ID = `${PLUGIN_ID}/tool`;
@@ -47,7 +49,7 @@ const PREVIEW_KEY = `${PLUGIN_ID}/preview`;
 const EDIT_POPOVER_ID = `${PLUGIN_ID}/edit-popover`;
 const EDIT_URL = assetUrl("trickster-edit.html");
 const EDIT_W = 380;
-const EDIT_H = 480;
+const EDIT_H = 640;
 const EDIT_TOP_OFFSET = 60;
 
 // `?v=2` cache-buster: the SVGs were redesigned 2026-05-08 (jester
@@ -100,27 +102,6 @@ function dist(a: { x: number; y: number }, b: { x: number; y: number }): number 
 
 function isTrickster(it: Item): boolean {
   return !!it.metadata[TRICKSTER_KEY];
-}
-
-function readTricksterMeta(it: Item): TricksterMeta | null {
-  const m = it.metadata[TRICKSTER_KEY];
-  if (!m || typeof m !== "object") return null;
-  const mm = m as any;
-  if (typeof mm.targetMode !== "string") return null;
-  // Migrate legacy "specific" mode (v1) → "all" so old saves keep firing.
-  let mode: TricksterTargetMode =
-    mm.targetMode === "specific" ? "all" : (mm.targetMode as TricksterTargetMode);
-  return {
-    name: typeof mm.name === "string" ? mm.name : "",
-    radius: typeof mm.radius === "number" && mm.radius > 0 ? mm.radius : 70,
-    // Default flipped to false (was true) — trickster zones are
-    // ambush traps, players shouldn't see the marker by default.
-    visible: typeof mm.visible === "boolean" ? mm.visible : false,
-    locked: typeof mm.locked === "boolean" ? mm.locked : true,
-    targetMode: mode,
-    oneShot: typeof mm.oneShot === "boolean" ? mm.oneShot : true,
-    fired: typeof mm.fired === "boolean" ? mm.fired : false,
-  };
 }
 
 function tricksterCenter(it: Item): { x: number; y: number } {
@@ -266,13 +247,13 @@ async function openEditPopover(tricksterId: string, isNew: boolean) {
   if (editPopoverOpen && currentEditId === tricksterId) return;
   if (editPopoverOpen) await closeEditPopover();
   try {
-    const vw = await OBR.viewport.getWidth();
+    const [vw, vh] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
     const url = `${EDIT_URL}?id=${encodeURIComponent(tricksterId)}${isNew ? "&isNew=1" : ""}`;
     await OBR.popover.open({
       id: EDIT_POPOVER_ID,
       url,
       width: EDIT_W,
-      height: EDIT_H,
+      height: Math.min(EDIT_H, vh - EDIT_TOP_OFFSET - 12),
       anchorReference: "POSITION",
       anchorPosition: {
         left: Math.round(vw / 2),
@@ -408,9 +389,10 @@ async function maybeFireTrickster(items: Item[]) {
     // trickster on the previous tick AND inside one now? That's
     // the transition.
     for (const trick of tricksters) {
-      if (recentlyFired.has(trick.id)) continue;
-      const meta = readTricksterMeta(trick);
-      if (!meta) continue;
+      const meta = readZone(trick);
+      if (!meta || !(meta.on ?? ["enter"]).includes("enter")) continue;
+      const fireKey = meta.oneShot ? trick.id : `${trick.id}:${tok.id}`;
+      if (recentlyFired.has(fireKey)) continue;
       if (meta.oneShot && meta.fired) continue;
       if (!tokenMatchesTarget(tok, meta, gmUserId)) continue;
 
@@ -421,7 +403,7 @@ async function maybeFireTrickster(items: Item[]) {
         hits.push({ trickster: trick, meta, token: tok });
         // Fire-cooldown gate set BEFORE the async fire so a re-tick
         // mid-fire can't double-trigger this same trickster.
-        recentlyFired.set(trick.id, now);
+        recentlyFired.set(fireKey, now);
         break; // one trickster per token per tick
       }
     }
@@ -447,10 +429,11 @@ async function maybeFireTrickster(items: Item[]) {
   // skip the camera double-jump).
   if (hits.length === 0) return;
 
-  for (let i = 0; i < hits.length; i++) {
-    const hit = hits[i];
-    if (i === 0) await fireTrickster(hit.trickster, hit.meta, hit.token);
+  const stopper = hits.find((hit) => hit.meta.pause !== false);
+  for (const hit of hits) {
+    if (hit === stopper) await fireTrickster(hit.trickster, hit.meta, hit.token);
     else await flagTricksterFired(hit.trickster, hit.meta);
+    if (hit.meta.hazard) await springZone(hit.trickster.id, hit.token.id);
   }
 }
 
@@ -618,6 +601,11 @@ export async function setupTrickster(): Promise<void> {
               // Save also clears `fired` if the user explicitly re-armed
               // a one-shot via the popover.
               fired: typeof data.fired === "boolean" ? data.fired : cur.fired,
+              pause: data.pause ?? cur.pause,
+              hazard: data.hazard,
+              on: data.on,
+              rough: data.rough,
+              spot: data.spot,
             };
             d.metadata[TRICKSTER_KEY] = next;
             // Persist visible/locked at the item level too so the OBR

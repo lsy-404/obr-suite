@@ -1,0 +1,33 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: FullPeople/DND-card-web
+          ref: e48c8e1a993fd4210e4f3b8a417d2c50afe1e449
+          path: .card-web
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci
+        working-directory: .card-web
+      - run: npm run typecheck
+      - run: npm run package:overture
+        env:
+          DND_CARD_WEB_ROOT: ${{ github.workspace }}/.card-web
+          RELEASE_TAG: ${{ github.ref_name }}
+      - run: gh release create "$GITHUB_REF_NAME" dist-overture/* --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

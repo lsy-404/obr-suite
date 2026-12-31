@@ -23,7 +23,7 @@ export function nativeInventoryChanged(before:any,after:any,identify=conditionId
  return Object.keys(moneyNames).some(coin=>(Number(before?.inventory?.coins?.[coin])||0)!==(Number(after?.inventory?.coins?.[coin])||0));
 }
 export type NativeInventorySync={container?:Container;projection?:NonNullable<Ledger['projections']>[string];ledgerRevision?:number;ledgerCommitted?:boolean};
-function initial(def:InventoryDefinition):Container{
+export function initial(def:InventoryDefinition):Container{
  const doc=def.document,native=doc?.dnd_card_web,selected=native?.selections?.filter((s:any)=>s.entry?.kind==='item');
  const items:Stock[]=selected?.map(stock)||(doc?.inventory?.items||[]).filter((v:any)=>v?.name).map((v:any,index:number)=>stock({id:`imported-item:${index}`,quantity:v.quantity??1,equipped:v.equipped,attuned:v.attuned,entry:{id:`imported:item:${v.name}`,kind:'item',name:v.name,english:v.name,source:'IMPORTED',edition:'both',packId:'imported',revision:'0.3',entries:v.description?[v.description]:[],raw:{weight:Number(v.weight)||0}}},index));
  const coins=documentCoins(doc);
@@ -32,7 +32,7 @@ function initial(def:InventoryDefinition):Container{
  return {id:def.id,name:def.name,kind:def.kind,items,columns:4,capacity:Math.max(def.kind==='public'?20:24,Math.ceil(items.length/4)*4),revision:1};
 }
 /** Room ledger is the single authority for all stock locations. Card JSON is a projection. */
-export function inventoryDocuments(relay:Relay,room:string){
+export function inventoryDocuments(relay:Pick<Relay,"send">,room:string){
  const key=`inventory_${room.replace(/[^a-zA-Z0-9_-]/g,'_')}`;let cached:{revision:number;data:Ledger}|undefined,readAt=0;
  let reading:Promise<any>|undefined;
  async function read(force=false){if(force||!cached||Date.now()-readAt>10000){if(!reading)reading=relay.send({sharedDocument:{key,operation:'read'}}).finally(()=>{reading=undefined;});const value=await reading;if(!cached||value.revision>=cached.revision){cached={revision:value.revision,data:value.data||emptyLedger()};readAt=Date.now();}}return cached!;}

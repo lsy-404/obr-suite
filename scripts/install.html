@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>全能套装</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#16213e;color:#e6e8ee;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+main{width:min(520px,calc(100vw - 32px));display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font-size:22px}
+p{margin:0;color:#b8bfd4}
+div{display:flex;gap:8px}
+input,button{font:inherit;border-radius:7px;border:1px solid rgba(255,255,255,0.14);padding:9px 12px}
+input{flex:1;min-width:0;background:#0d1018;color:inherit}
+button{background:#3b8fc5;border-color:transparent;color:#fff;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+  <h1>全能套装</h1>
+  <p>在 Owlbear Rodeo 的扩展页面选择添加扩展，填入下面的地址。</p>
+  <div>
+    <input id="url" readonly aria-label="manifest 地址">
+    <button id="copy" type="button">复制</button>
+  </div>
+</main>
+<script>
+const url = document.getElementById("url"), copy = document.getElementById("copy");
+url.value = location.origin + "/suite/manifest.json";
+copy.onclick = () => navigator.clipboard.writeText(url.value).then(() => { copy.textContent = "已复制"; }, () => url.select());
+</script>
+</body>
+</html>

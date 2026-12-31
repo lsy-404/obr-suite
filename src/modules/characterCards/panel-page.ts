@@ -7,6 +7,8 @@ import { applyI18nDom, t } from "../../i18n";
 import { getLocalLang, onLangChange } from "../../state";
 import { assetUrl } from "../../asset-base";
 import { reconcileUploadedCardShieldState } from "./xlsx-shield-state";
+import { CLOUD_ORIGIN } from "../../cloud";
+import { cardWrite } from "./card-write";
 
 let lang = getLocalLang();
 const tt = (k: Parameters<typeof t>[1]) => t(lang, k);
@@ -30,7 +32,7 @@ const PANEL_MODAL_ID = "com.obr-suite/cc-panel";
 // synchronous localStorage write is reliable on unload; the async OBR
 // broadcast this replaced was not — the "click-twice-to-reopen" bug.
 const PANEL_OPEN_KEY = "com.obr-suite/cc-panel-open";
-const API_BASE = "https://obr.dnd.center/api/character";
+const API_BASE = `${CLOUD_ORIGIN}/api/character`;
 const SCENE_META_KEY = "com.character-cards/list";
 const LS_PREFIX = "character-cards/";
 
@@ -439,7 +441,7 @@ function broadcastCardUpdate(op: PanelWrite, card: CardEntry): void {
   // address instead of concatenating onto that URL; full-sheet listeners
   // deliberately reject relative or unrelated data URLs.
   const payload = { cardId: card.id, roomId: op.room,
-    url: `https://obr.dnd.center/characters/${encodeURIComponent(op.room)}/${encodeURIComponent(card.id)}/data.json` };
+    url: `${CLOUD_ORIGIN}/characters/${encodeURIComponent(op.room)}/${encodeURIComponent(card.id)}/data.json` };
   for (const destination of ["LOCAL", "REMOTE"] as const) {
     void OBR.broadcast.sendMessage(BC_CARD_UPDATED, payload, { destination }).catch(() => {});
   }
@@ -559,7 +561,7 @@ async function uploadJsonAsCard(parsed: unknown, op: PanelWrite): Promise<void> 
   const normalized = await normalizeUpload(parsed);
   assertWriteCurrent(op);
   const u = encodeURIComponent(playerName);
-  const response = await fetch(`${API_BASE}/create-from-json?room=${op.room}&uploader=${u}`, {
+  const response = await cardWrite(`${API_BASE}/create-from-json?room=${op.room}&uploader=${u}`, {
     method: "POST", signal: op.controller.signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ data: normalized }),
@@ -596,7 +598,7 @@ async function uploadFile(file: File, op: PanelWrite): Promise<void> {
   if (/\.xlsx$/i.test(file.name)) {
     showError(""); op.uploading = true; render();
     const body = new FormData(); body.append("file", file);
-    const response = await fetch(`${API_BASE}/upload?room=${encodeURIComponent(op.room)}&uploader=${encodeURIComponent(playerName)}`, {
+    const response = await cardWrite(`${API_BASE}/upload?room=${encodeURIComponent(op.room)}&uploader=${encodeURIComponent(playerName)}`, {
       method: "POST", body, signal: op.controller.signal,
     });
     assertWriteCurrent(op);
@@ -711,10 +713,10 @@ async function refreshCardFromPicker(card: CardEntry): Promise<void> {
     await readWriteCards(op);
     assertWriteCurrent(op);
     const form = new FormData(); if (xlsx) form.append("file", file);
-    const response = xlsx ? await fetch(
+    const response = xlsx ? await cardWrite(
       `${API_BASE}/refresh?room=${encodeURIComponent(op.room)}&card=${encodeURIComponent(card.id)}`,
       { method: "POST", body: form, signal: op.controller.signal },
-    ) : await fetch(
+    ) : await cardWrite(
       `${API_BASE}/${encodeURIComponent(op.room)}/${encodeURIComponent(card.id)}/data`,
       { method: "PUT", body: JSON.stringify(normalized), headers: {"Content-Type":"application/json"}, signal: op.controller.signal },
     );
@@ -752,11 +754,11 @@ async function deleteCard(id: string) {
     // Do not remove a server card that has been re-added while the ACK was pending.
     if ((await readWriteCards(op)).some(c => c.id === id)) return;
     assertWriteCurrent(op);
-    const response = await fetch(`${API_BASE}/${encodeURIComponent(op.room)}/${encodeURIComponent(id)}`, {
+    const response = await cardWrite(`${API_BASE}/${encodeURIComponent(op.room)}/${encodeURIComponent(id)}`, {
       method: "DELETE", signal: op.controller.signal,
     });
     assertWriteCurrent(op);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) throw await serviceError(response);
   } catch (error) { showWriteError(op, error); }
   finally { finishPanelWrite(op); }
 }
@@ -795,7 +797,9 @@ window.addEventListener('message',event=>{
 });
 function buildCardIframeSrc(card: CardEntry, cacheBust = false): string {
   const params = new URLSearchParams({legacyViewer:"1",intro:"0",lang});
-  const dataUrl = new URL(card.url || `/characters/${encodeURIComponent(roomId)}/${encodeURIComponent(card.id)}/index.html`, "https://obr.dnd.center");
+  // 场景里保存的旧地址可能指向其他主机，只沿用其路径
+  const stored = new URL(card.url || `/characters/${encodeURIComponent(roomId)}/${encodeURIComponent(card.id)}/index.html`, CLOUD_ORIGIN);
+  const dataUrl = new URL(stored.pathname, CLOUD_ORIGIN);
   dataUrl.pathname = dataUrl.pathname.replace(/\/(?:index\.html|data\.json)$/, "/data.json");
   params.set("data_url",dataUrl.href);
   if (cacheBust) params.set("t", String(Date.now()));

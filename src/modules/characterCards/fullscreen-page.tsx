@@ -11,6 +11,8 @@ import { getLocalLang, onLangChange, getState, onStateChange, startSceneSync, on
 import { abilityKey } from "./localization";
 import { fullName, fullTerm, fullMeasure, fullProperties, fullDescription, fullContainer, fullText } from "./fullscreen-localization";
 import { createSpellContent, spellContextKey, spellEntryText, spellMechanicalText, type SpellEntry, type SpellContext, type SpellDetail } from "./fullscreen-content";
+import { CLOUD_ORIGIN } from "../../cloud";
+import { cardWrite } from "./card-write";
 
 // i18n — this is a deeply nested Preact tree, so rather than thread a
 // `lang` prop through every section we keep a module-level `_lang` that
@@ -122,7 +124,7 @@ function fireNameSearch(q: string): void {
 // affordances (used sparingly). Reads as "more suite", not a
 // third-party widget.
 
-const SERVER_ORIGIN = "https://obr.dnd.center";
+const SERVER_ORIGIN = CLOUD_ORIGIN;
 
 // Broadcast id mirrored from panel-page.ts. When any client uploads,
 // refreshes, or imports a card data.json, it sends BC_CARD_UPDATED so
@@ -2343,7 +2345,7 @@ function App() {
     setData(normalizeCombatGearFlags(parsed));
     try {
       const url = `${SERVER_ORIGIN}/api/character/${encodeURIComponent(roomId)}/${encodeURIComponent(cardId)}/data`;
-      const res = await fetch(url, {
+      const res = await cardWrite(url, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(parsed),
@@ -2405,7 +2407,7 @@ function App() {
           setData(normalizeCombatGearFlags(parsed));
           try {
             const url = `${SERVER_ORIGIN}/api/character/${encodeURIComponent(roomId)}/${encodeURIComponent(cardId)}/data`;
-            const res = await fetch(url, {
+            const res = await cardWrite(url, {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(parsed),
@@ -2452,7 +2454,7 @@ function App() {
           const fd = new FormData();
           fd.append("file", f);
           const u = encodeURIComponent("fullscreen-import");
-          const r = await fetch(
+          const r = await cardWrite(
             `${SERVER_ORIGIN}/api/character/upload?room=${encodeURIComponent(roomId)}&uploader=${u}`,
             { method: "POST", body: fd },
           );

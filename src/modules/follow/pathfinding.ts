@@ -81,16 +81,18 @@ export function lineCrossesWalls(
   return false;
 }
 
+const ORIGIN: Vec2 = { x: 0, y: 0 };
+
 /** Convert world-space coords to integer cell coords given cell size. */
-function cellOf(p: Vec2, cellSize: number): { cx: number; cy: number } {
+export function cellOf(p: Vec2, cellSize: number, origin: Vec2 = ORIGIN): { cx: number; cy: number } {
   return {
-    cx: Math.round(p.x / cellSize),
-    cy: Math.round(p.y / cellSize),
+    cx: Math.round((p.x - origin.x) / cellSize),
+    cy: Math.round((p.y - origin.y) / cellSize),
   };
 }
 
-function cellCenter(cx: number, cy: number, cellSize: number): Vec2 {
-  return { x: cx * cellSize, y: cy * cellSize };
+function cellCenter(cx: number, cy: number, cellSize: number, origin: Vec2): Vec2 {
+  return { x: origin.x + cx * cellSize, y: origin.y + cy * cellSize };
 }
 
 /** Squared distance from point P to segment AB. */
@@ -114,6 +116,7 @@ function buildBlockedCells(
   clearance: number,
   cellSize: number,
   bounds: { minCx: number; maxCx: number; minCy: number; maxCy: number },
+  origin: Vec2,
 ): Set<string> {
   const blocked = new Set<string>();
   if (clearance <= 0) return blocked;
@@ -122,16 +125,16 @@ function buildBlockedCells(
     const xMax = Math.max(w.x1, w.x2) + clearance;
     const yMin = Math.min(w.y1, w.y2) - clearance;
     const yMax = Math.max(w.y1, w.y2) + clearance;
-    const cxMin = Math.max(bounds.minCx, Math.floor(xMin / cellSize));
-    const cxMax = Math.min(bounds.maxCx, Math.ceil(xMax / cellSize));
-    const cyMin = Math.max(bounds.minCy, Math.floor(yMin / cellSize));
-    const cyMax = Math.min(bounds.maxCy, Math.ceil(yMax / cellSize));
+    const cxMin = Math.max(bounds.minCx, Math.floor((xMin - origin.x) / cellSize));
+    const cxMax = Math.min(bounds.maxCx, Math.ceil((xMax - origin.x) / cellSize));
+    const cyMin = Math.max(bounds.minCy, Math.floor((yMin - origin.y) / cellSize));
+    const cyMax = Math.min(bounds.maxCy, Math.ceil((yMax - origin.y) / cellSize));
     for (let cx = cxMin; cx <= cxMax; cx++) {
       for (let cy = cyMin; cy <= cyMax; cy++) {
         const k = `${cx},${cy}`;
         if (blocked.has(k)) continue;
-        const px = cx * cellSize;
-        const py = cy * cellSize;
+        const px = origin.x + cx * cellSize;
+        const py = origin.y + cy * cellSize;
         if (pointToSegmentDistance(px, py, w) < clearance) {
           blocked.add(k);
         }
@@ -139,6 +142,17 @@ function buildBlockedCells(
     }
   }
   return blocked;
+}
+
+export interface PathOptions {
+  /** World position of cell (0,0); defaults to the scene origin. */
+  origin?: Vec2;
+  /** Cells ("cx,cy") that cannot be entered. */
+  occupied?: ReadonlySet<string>;
+  /** Relative cost of one diagonal step. */
+  diagonal?: number;
+  /** Return the cell-by-cell path even when the straight line is clear. */
+  everyCell?: boolean;
 }
 
 /** A* on a regular grid with 8-directional moves. Returns the path
@@ -162,6 +176,7 @@ export function findPath(
   cellSize: number,
   clearance: number = 0,
   maxIterations: number = 4000,
+  { origin = ORIGIN, occupied, diagonal = Math.SQRT2, everyCell = false }: PathOptions = {},
 ): Vec2[] | null {
   if (cellSize <= 0) return null;
   if (Math.hypot(goal.x - start.x, goal.y - start.y) < cellSize * 0.5) {
@@ -169,12 +184,12 @@ export function findPath(
     return [start, goal];
   }
   // Direct line of sight? Common short-circuit.
-  if (!lineCrossesWalls(start, goal, walls)) {
+  if (!everyCell && !lineCrossesWalls(start, goal, walls)) {
     return [start, goal];
   }
 
-  const startCell = cellOf(start, cellSize);
-  const goalCell = cellOf(goal, cellSize);
+  const startCell = cellOf(start, cellSize, origin);
+  const goalCell = cellOf(goal, cellSize, origin);
   const goalKey = `${goalCell.cx},${goalCell.cy}`;
 
   // Bounds for early-out: limit search to a bounding box around start
@@ -185,9 +200,14 @@ export function findPath(
   const maxCx = Math.max(startCell.cx, goalCell.cx) + margin;
   const minCy = Math.min(startCell.cy, goalCell.cy) - margin;
   const maxCy = Math.max(startCell.cy, goalCell.cy) + margin;
+  const west = origin.x + (minCx - 1) * cellSize, east = origin.x + (maxCx + 1) * cellSize;
+  const north = origin.y + (minCy - 1) * cellSize, south = origin.y + (maxCy + 1) * cellSize;
+  walls = walls.filter(w => Math.max(w.x1, w.x2) >= west && Math.min(w.x1, w.x2) <= east
+    && Math.max(w.y1, w.y2) >= north && Math.min(w.y1, w.y2) <= south);
   const blocked = buildBlockedCells(
     walls, clearance, cellSize,
     { minCx, maxCx, minCy, maxCy },
+    origin,
   );
   const startKey = `${startCell.cx},${startCell.cy}`;
 
@@ -202,13 +222,17 @@ export function findPath(
     cx: startCell.cx, cy: startCell.cy,
     g: 0, f: 0, parent: null,
   };
-  startNode.f = Math.hypot(goalCell.cx - startCell.cx, goalCell.cy - startCell.cy);
+  const estimate = (cx: number, cy: number): number => {
+    const dx = Math.abs(goalCell.cx - cx), dy = Math.abs(goalCell.cy - cy);
+    return Math.max(dx, dy) + (diagonal - 1) * Math.min(dx, dy);
+  };
+  startNode.f = estimate(startCell.cx, startCell.cy);
   open.set(`${startNode.cx},${startNode.cy}`, startNode);
 
   const NEIGHBOURS: Array<[number, number, number]> = [
     [+1, 0, 1], [-1, 0, 1], [0, +1, 1], [0, -1, 1],
-    [+1, +1, Math.SQRT2], [+1, -1, Math.SQRT2],
-    [-1, +1, Math.SQRT2], [-1, -1, Math.SQRT2],
+    [+1, +1, diagonal], [+1, -1, diagonal],
+    [-1, +1, diagonal], [-1, -1, diagonal],
   ];
 
   let iterations = 0;
@@ -232,7 +256,7 @@ export function findPath(
       const path: Vec2[] = [];
       let cur: Node | null = best;
       while (cur) {
-        path.push(cellCenter(cur.cx, cur.cy, cellSize));
+        path.push(cellCenter(cur.cx, cur.cy, cellSize, origin));
         cur = cur.parent;
       }
       path.reverse();
@@ -244,24 +268,24 @@ export function findPath(
       return path;
     }
 
-    const fromCenter = cellCenter(best.cx, best.cy, cellSize);
+    const fromCenter = cellCenter(best.cx, best.cy, cellSize, origin);
     for (const [dx, dy, costMul] of NEIGHBOURS) {
       const nx = best.cx + dx;
       const ny = best.cy + dy;
       if (nx < minCx || nx > maxCx || ny < minCy || ny > maxCy) continue;
       const k = `${nx},${ny}`;
-      if (closed.has(k)) continue;
+      if (closed.has(k) || occupied?.has(k)) continue;
       // Clearance gate — but always allow the start/goal cells so a
       // follower already near a wall can still depart / arrive.
       if (blocked.has(k) && k !== startKey && k !== goalKey) continue;
-      const toCenter = cellCenter(nx, ny, cellSize);
+      const toCenter = cellCenter(nx, ny, cellSize, origin);
       // Block if move from current cell center to neighbour center
       // crosses a wall.
       if (lineCrossesWalls(fromCenter, toCenter, walls)) continue;
       const tentativeG = best.g + costMul;
       const exists = open.get(k);
       if (exists && tentativeG >= exists.g) continue;
-      const h = Math.hypot(goalCell.cx - nx, goalCell.cy - ny);
+      const h = estimate(nx, ny);
       const node: Node = {
         cx: nx, cy: ny,
         g: tentativeG,

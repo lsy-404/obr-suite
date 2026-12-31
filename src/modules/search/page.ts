@@ -1,3 +1,4 @@
+import { findPassage, loadRulebookPage, searchRulebook, type RulebookHit } from "./rulebook";
 import OBR from "@owlbear-rodeo/sdk";
 import * as en from "./locale";
 const tr = (zh: string, english: string) => getLocalLang() === "en" ? english : zh;
@@ -1511,12 +1512,55 @@ function highlight(text: string, q: string): string {
   );
 }
 
+let rulebookAbort = new AbortController();
+let rulebookOpen = false;
+
+async function appendRulebook(q: string) {
+  rulebookAbort.abort();
+  if (getLocalLang() !== "zh" || q.length < 2) return;
+  const { signal } = rulebookAbort = new AbortController();
+  let hits;
+  try { hits = await searchRulebook(q, signal); }
+  catch (error) { if (!signal.aborted) console.warn("[search] rulebook search failed", error); return; }
+  if (signal.aborted || !hits.length) return;
+  if (!currentHits.length) dropEl.innerHTML = "";
+  countEl.textContent = String(currentHits.length + hits.length);
+  for (const hit of hits) {
+    const row = document.createElement("div");
+    row.className = "row-item";
+    row.innerHTML = `<span class="cat">不全书</span><span class="info"><span class="name">${highlight(hit.title, q)}</span><span class="sub">${highlight(hit.snippet, q)}</span></span>`;
+    row.addEventListener("mousedown", e => e.preventDefault());
+    row.addEventListener("click", () => {
+      dropEl.querySelectorAll(".row-item").forEach(r => r.classList.toggle("pinned", r === row));
+      void openRulebook(hit, q);
+    });
+    dropEl.appendChild(row);
+  }
+}
+
+async function openRulebook(hit: RulebookHit, q: string) {
+  const isCurrent = previewRequests.next();
+  pinnedEntry = null;
+  rulebookOpen = true;
+  previewEl.innerHTML = `<div class="prev-head"><div class="prev-title">${escapeHtml(hit.title)}</div></div><div class="prev-body"><div class="prev-loading">加载中…</div></div>`;
+  const body = previewEl.querySelector(".prev-body")!;
+  try {
+    const page = await loadRulebookPage(hit.path);
+    if (!isCurrent()) return;
+    body.replaceChildren(page);
+    (findPassage(page, hit.title) ?? findPassage(page, q))?.scrollIntoView({ block: "start" });
+  } catch (error) {
+    if (isCurrent()) body.innerHTML = `<div class="prev-empty">${escapeHtml((error as Error).message)}</div>`;
+  }
+}
+
 function renderResults(hits: Entry[], q: string) {
   currentHits = hits;
   kbdActiveIdx = -1;
   pinnedEntry = null;
   if (hits.length === 0) {
     countEl.textContent = "0";
+    pendingAutoPin = false;
     renderHint(tr("无匹配条目", "No matching entries"));
     renderPreviewIdle();
     return;
@@ -1567,12 +1611,13 @@ function renderResults(hits: Entry[], q: string) {
 }
 
 function renderPreviewIdle() {
+  rulebookOpen = false;
   previewRequests.invalidate();
   previewEl.innerHTML = `<div class="prev-empty">${tr("悬停或点击词条查看详情", "Hover over or select an entry for details")}<br><span class="prev-empty-sub">${tr("Esc 关闭 · ↑↓ 选择", "Esc Close · ↑↓ Select")}</span></div>`;
 }
 
 async function onRowHover(idx: number) {
-  if (pinnedEntry) return;
+  if (pinnedEntry || rulebookOpen) return;
   const entry = currentHits[idx];
   if (!entry) return;
   lastHoverEntry = entry;
@@ -1646,6 +1691,7 @@ async function sendMissingReport(
 }
 
 async function renderPreviewFor(entry: Entry) {
+  rulebookOpen = false;
   const isCurrent = previewRequests.next();
   const cat = categoryInfo(entry.c);
   const display = !entry.local && getLocalLang() === "en" ? entry.n || entry.cn || "" : entry.cn || entry.n;
@@ -1771,12 +1817,14 @@ async function runSearch(q: string) {
     allowPlayerMonsters: s.allowPlayerMonsters,
   });
   renderResults(hits, q);
+  void appendRulebook(q);
 }
 
 async function onQueryChange(qRaw: string) {
   const q = qRaw.trim();
   wrapEl.classList.toggle("has-q", q.length > 0);
   if (!q) {
+    rulebookAbort.abort();
     currentHits = [];
     pinnedEntry = null;
     lastHoverEntry = null;

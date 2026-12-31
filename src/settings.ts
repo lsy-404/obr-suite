@@ -542,6 +542,19 @@ const TRANSFORM_DESC: BilingualHtml = {
   <li><b>Nested forms</b>: multiple transforms stack; each revert returns to the previous form.</li>
 </ul>`,
 };
+const BATTLE_DESC: BilingualHtml = {
+  zh: `<p>选中自己能控制的 token，屏幕底部出现<b>战斗栏</b>：生命与状态、技能、法术位、动作与移动力、背包和战斗记录。</p>
+<ul>
+  <li><b>移动</b>：点战斗栏右侧的准星（或按 <b>Y</b>），悬停地面显示绕墙路径与尺数，点击走过去；战斗中按剩余移动力截断，主持人按住 Alt 不受限制</li>
+  <li><b>攻击</b>：悬停敌人显示距离、掩护、优劣势与命中率，点击攻击；近战够不到会先走近</li>
+  <li><b>技能</b>：点技能再点目标或范围；法术页选环阶即按该环施放，自动扣法术位</li>
+  <li><b>动作点</b>：点动作、附赠动作、反应图标可手动恢复或标记用掉</li>
+  <li><b>生命值</b>：点数字输入 <code>-5</code>、<code>+3</code> 或新值</li>
+  <li><b>战斗记录</b>：主持人可回到任一步之前，也可导出 Markdown</li>
+  <li><b>规则插件</b>：战斗记录右上角的齿轮，用 JSON 增加状态、动作和触发规则</li>
+</ul>`,
+  en: `<p>Select a token you control to open the <b>battle bar</b>: hit points, conditions, actions, spell slots, movement, inventory and the battle log. Press <b>Y</b> to move and attack on the canvas.</p>`,
+};
 const TRICKSTER_DESC: BilingualHtml = {
   zh: `<p>左侧 tool 栏的「<b>捣蛋鬼在哪？</b>」用于在场景里画出隐藏的触发圆——指定的 token 一旦走进圆里，就会自动开启<b>时停</b>并把镜头聚焦到它身上，做<b>伏击触发器</b> / 暗门 / 陷阱很方便。</p>
 <ul>
@@ -2631,6 +2644,13 @@ const TABS: TabDef[] = [
     en: `${ICONS.circleImage} Circle Image`,
     moduleId: "circleImage",
     body: CIRCLEIMAGE_DESC,
+  },
+  {
+    id: "battle",
+    zh: `${ICONS.swords} 战斗栏`,
+    en: `${ICONS.swords} Battle bar`,
+    moduleId: "battle",
+    body: BATTLE_DESC,
   },
   {
     id: "transform",

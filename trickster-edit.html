@@ -72,6 +72,12 @@ html,body{
   box-shadow:0 0 0 1px rgba(160,107,217,0.30);
 }
 
+.row input + *,.row select + *,.pair,.when{margin-top:6px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pair > *{margin-top:0 !important}
+.when{display:flex;gap:16px;font-size:12px}
+.when label{display:flex;align-items:center;gap:5px}
+.error{color:#ff7a6b;font-size:12px}
 .toggle-row{
   display:flex;align-items:center;justify-content:space-between;
   background:var(--bg-strong);
@@ -177,6 +183,20 @@ html,body{
         <option value="npcOnly">仅 NPC（GM 控制）</option>
       </select>
     </div>
+
+    <div class="row">
+      <div class="lbl">陷阱</div>
+      <select id="preset"><option value="">选择预设</option></select>
+      <input type="text" id="damage" placeholder="2d10 火焰 + 1d6 穿刺" aria-label="伤害" />
+      <div class="pair"><select id="check" aria-label="检定"><option value="none">直接命中</option><option value="attack">攻击检定</option></select><input type="text" id="dc" inputmode="numeric" aria-label="DC 或命中加值" /></div>
+      <div class="pair"><input type="text" id="statuses" placeholder="附加状态" aria-label="附加状态" /><input type="text" id="spot" inputmode="numeric" placeholder="察觉 DC" aria-label="察觉 DC" /></div>
+      <div class="when"><label><input type="checkbox" id="on-enter" />进入</label><label><input type="checkbox" id="on-turn.start" />回合开始</label><label><input type="checkbox" id="on-turn.end" />回合结束</label></div>
+      <div class="error" id="hazardError" role="alert"></div>
+    </div>
+
+    <div class="toggle-row" id="halfRow"><div class="label">豁免成功减半</div><div class="switch" id="swHalf"></div></div>
+    <div class="toggle-row"><div class="label">困难地形</div><div class="switch" id="swRough"></div></div>
+    <div class="toggle-row"><div class="label">时停并聚焦</div><div class="switch" id="swPause"></div></div>
 
     <div class="toggle-row">
       <div>

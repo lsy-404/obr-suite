@@ -5,6 +5,7 @@ import { setPanelOpen } from "../../utils/panelObstacles";
 import OBR, { type Item } from "@owlbear-rodeo/sdk";
 import { getLocalLang } from "../../state";
 import { assetUrl } from "../../asset-base";
+import { CLOUD_ORIGIN } from "../../cloud";
 import { onViewportResize } from "../../utils/viewportAnchor";
 import {
   PANEL_IDS,
@@ -89,7 +90,7 @@ const CTX_BIND = "com.obr-suite/cc-bind-menu";
 // alone — mid-session HP edits shouldn't be wiped by a passive
 // refresh.
 const BC_CARD_UPDATED = "com.obr-suite/cc-card-updated";
-const SERVER_ORIGIN = "https://obr.dnd.center";
+const SERVER_ORIGIN = CLOUD_ORIGIN;
 
 // Standalone TOOL id — a top-level button in OBR's tool toolbar
 // (alongside Move / Select / Measure / …), NOT an action nested
