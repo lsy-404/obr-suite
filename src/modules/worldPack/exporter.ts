@@ -10,6 +10,7 @@
 //      live counter.
 
 import OBR from "@owlbear-rodeo/sdk";
+import { ROOM_KEY } from "../../session";
 import {
   FobrManifest,
   FOBR_VERSION,
@@ -97,6 +98,8 @@ export async function exportScene(opts: ExportOptions = {}): Promise<ExportResul
         try { return await (OBR.scene as any).getName?.(); } catch { return undefined; }
       }),
   ]);
+
+  if (roomMetadata) delete roomMetadata[ROOM_KEY];
 
   // Deep-clone items so we can rewrite image URLs without mutating
   // the live scene. JSON serialise/parse handles every OBR Item shape.

@@ -3508,7 +3508,8 @@ const TABS: TabDef[] = [
             },
           });
           writeImpProg(
-            `✅ 已导入 ${result.applied} 个 item（场景：${result.manifest.meta.sceneName ?? "(无名)"}，导出于 ${new Date(result.manifest.meta.exportedAt).toLocaleString()})`,
+            `✅ 已导入 ${result.applied} 个 item（场景：${result.manifest.meta.sceneName ?? "(无名)"}，导出于 ${new Date(result.manifest.meta.exportedAt).toLocaleString()})${
+              result.missingCards.length ? ` · 角色卡没有搬过来：${result.missingCards.join("、")}` : ""}`,
           );
         } catch (e) {
           console.error("[worldPack] import failed", e);

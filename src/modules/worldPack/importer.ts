@@ -24,6 +24,7 @@
 //     the scene still loads).
 
 import OBR from "@owlbear-rodeo/sdk";
+import { cloudFetch } from "../../cloud";
 import { FobrManifest, EMBED_PREFIX, unpackFobr } from "./format";
 import { migrateLegacyImageUrl } from "../bestiary/repair-legacy-images";
 import { TRANSFORM_STACK_KEY } from "../transform/shared";
@@ -52,6 +53,8 @@ export interface ImportResult {
   /** Number of items that failed validation / addItems. The console
    *  has per-item details; this surface count is for the UI summary. */
   failed: number;
+  /** Names of character cards whose sheet could not be copied over. */
+  missingCards: string[];
 }
 
 function freshId(): string {
@@ -113,6 +116,23 @@ function topologicalSort<T extends { id?: string; attachedTo?: string }>(items: 
   // Anything left is part of a cycle — append in original order.
   if (remaining.length > 0) out.push(...remaining);
   return out;
+}
+
+// Sheets are stored per room, so they have to follow the card list into this one.
+async function copyCards(list: unknown): Promise<string[]> {
+  const room = OBR.room.id, missing: string[] = [];
+  const cards = (Array.isArray(list) ? list : []).flatMap((card: any) => {
+    const [, from, id] = String(card?.url ?? "").match(/\/characters\/([^/]+)\/([^/]+)\//) ?? [];
+    return from && id === card.id && decodeURIComponent(from) !== room ? [{ card, from, id }] : [];
+  });
+  for (let i = 0; i < cards.length; i += 4) {
+    await Promise.all(cards.slice(i, i + 4).map(async ({ card, from, id }) => {
+      const res = await cloudFetch(`/api/character/${encodeURIComponent(room)}/${id}/copy?from=${from}`, { method: "POST" }).catch(() => null);
+      if (res?.ok) card.url = `${location.origin}/characters/${encodeURIComponent(room)}/${id}/index.html`;
+      else missing.push(String(card.name ?? id));
+    }));
+  }
+  return missing;
 }
 
 export async function importPackFromBlob(
@@ -237,6 +257,8 @@ export async function importPackFromBlob(
     }
   }
 
+  const missingCards = await copyCards(manifest.sceneMetadata["com.character-cards/list"]);
+
   // Apply scene metadata.
   onProgress({
     phase: "applying-metadata",
@@ -335,7 +357,7 @@ export async function importPackFromBlob(
       : undefined,
   });
 
-  return { manifest, applied, failed };
+  return { manifest, applied, failed, missingCards };
 }
 
 // Pull a useful string out of whatever OBR throws — sometimes it's

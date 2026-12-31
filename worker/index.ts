@@ -368,6 +368,20 @@ app.put('/api/character/:room/:card/data', async c => {
   return row ? entry(c, room, row) : c.json({ error: '这张角色卡已删除' }, 404);
 });
 
+app.post('/api/character/:room/:card/copy', async c => {
+  const { room, card } = c.req.param(), from = c.req.query('from') ?? '';
+  const m = await member(c, room);
+  if (m instanceof Response) return m;
+  const source = roomStub(c.env, from);
+  if (!source || !CARD_ID.test(card)) return c.json({ error: '角色卡地址无效' }, 400);
+  const local = await source.readCard(card);
+  const data = local.state === 'ok' ? local.data
+    : local.state === 'missing' ? (await fetchUpstream(c, `/characters/${encodeURIComponent(from)}/${card}/data.json`))?.data : undefined;
+  if (!data) return c.json({ error: '没有这张角色卡' }, 404);
+  await m.stub.importCard(card, data, cardName(JSON.parse(text(data)) as Json));
+  return c.json({ ok: true });
+});
+
 app.delete('/api/character/:room/:card', async c => {
   const { room, card } = c.req.param();
   const m = await member(c, room);

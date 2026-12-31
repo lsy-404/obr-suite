@@ -1,4 +1,4 @@
-import { cloudSession } from "../session";
+import { ROOM_KEY, cloudSession } from "../session";
 import { applyItemOp, applyMeta, DEFAULT_FOG, DEFAULT_GRID, type Fog, type Grid, type ItemOp, type MetaUpdate, type Player, type TableItem, type Update } from "./items";
 import { boundsOf, setDpi, type Box, type View } from "./geometry";
 
@@ -245,7 +245,7 @@ export class Store {
     if (scope === "room") this.roomMeta = applyMeta(this.roomMeta, update); else this.sceneMeta = applyMeta(this.sceneMeta, update);
   }
   setMeta(scope: "scene" | "room", value: Record<string, unknown>): void {
-    const update = strip(value);
+    const { [ROOM_KEY]: _key, ...rest } = value, update = strip(rest);
     this.mergeMeta(scope, update);
     this.commit({ t: "meta", scope, scene: this.scene, update }, [...Object.keys(update.set), ...update.unset].map(k => `${scope}:${k}`));
     this.emit(scope === "room" ? "roomMeta" : "sceneMeta");
