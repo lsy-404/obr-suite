@@ -1,5 +1,5 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { CloudError, cloudJson, cloudSession, setCloudSession, type CloudSession } from "./cloud";
+import { CloudError, cloudConfig, cloudJson, cloudSession, setCloudSession, type CloudSession } from "./cloud";
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const form = el<HTMLFormElement>("form");
@@ -68,11 +68,13 @@ el("logout").addEventListener("click", () => { attempt++; setCloudSession(null);
 OBR.onReady(() => {
   el("close").addEventListener("click", () => void OBR.modal.close("com.obr-suite/account"));
   render();
-  void cloudJson<{ sso: { name: string } | null }>("/api/auth/config").then(({ sso }) => {
-    if (!sso) return;
-    ssoButton.textContent = sso.name;
-    ssoButton.hidden = false;
-  }).catch(() => {});
+  void cloudConfig().then(({ password, sso }) => {
+    form.querySelector("fieldset")!.hidden = !password;
+    el("register").hidden = !password?.register;
+    ssoButton.hidden = !sso;
+    ssoButton.textContent = sso?.name ?? "";
+    ssoButton.classList.toggle("primary", !password);
+  }).catch(error => show(error instanceof Error ? error.message : String(error)));
   if (cloudSession()) void cloudJson("/api/auth/me").catch(error => {
     if (error instanceof CloudError && error.status === 401) { setCloudSession(null); render(); }
   });

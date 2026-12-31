@@ -1,7 +1,8 @@
 export async function deploy(ctx) {
   const { domain, inputs, mode } = ctx.ctx;
-  const issuer = (inputs.oidc_issuer || '').trim(), clientId = (inputs.oidc_client_id || '').trim(), secret = inputs.oidc_client_secret || '';
-  if (!!issuer !== !!clientId) throw new Error('OIDC issuer 和 client ID 需要一起填写 / Fill in both the OIDC issuer and client ID');
+  const keep = mode === 'overwrite' && inputs.keep_login === true;
+  const issuer = keep ? '' : inputs.oidc_issuer || '', secret = inputs.oidc_client_secret || '';
+  if (!keep && inputs.password_login === 'off' && !issuer) throw new Error('密码登录和 SSO 至少启用一个 / Enable password sign-in or SSO');
   if (issuer && !/^https:\/\/[^\s?#@]+$/.test(issuer)) throw new Error('OIDC issuer 必须是 https 地址 / The OIDC issuer must be an https URL');
 
   await ctx.step('assets', 'running');
@@ -11,7 +12,7 @@ export async function deploy(ctx) {
   await ctx.step('worker', 'running');
   const { versionId } = await ctx.worker.uploadVersion({
     assets,
-    ...(mode === 'overwrite' && !issuer && { preserveLiveVars: ['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_NAME'] }),
+    ...(keep && { preserveLiveVars: ['PASSWORD_LOGIN', 'ALLOW_GUESTS', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_NAME'] }),
   });
   await ctx.worker.switchTraffic(versionId);
   if (issuer && secret) await ctx.secrets.put('OIDC_CLIENT_SECRET', secret);

@@ -42,4 +42,20 @@ export async function cloudJson<T>(path: string, init?: RequestInit): Promise<T>
   return body;
 }
 
+export interface CloudConfig { password: { register: boolean } | null; sso: { name: string } | null; guests: boolean }
+let config: Promise<CloudConfig> | null = null;
+export function cloudConfig(): Promise<CloudConfig> {
+  if (!config) {
+    config = cloudJson<CloudConfig>("/api/auth/config");
+    config.catch(() => { config = null; });
+  }
+  return config;
+}
+
+/** Whether this client may read and write the shared data of the current room. */
+export async function roomLinked(): Promise<boolean> {
+  if (typeof (await OBR.room.getMetadata())[ROOM_KEY] !== "string") return false;
+  return !!cloudSession() || await cloudConfig().then(c => c.guests, () => false);
+}
+
 export const roomPath = (): string => `/api/rooms/${encodeURIComponent(OBR.room.id)}`;

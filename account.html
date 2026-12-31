@@ -10,7 +10,8 @@ html,body{width:100%;height:100%;background:transparent;color:#e6e8ee;font:13px 
 [hidden]{display:none!important}
 .card{position:absolute;inset:0;background:rgba(22,33,62,0.96);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px}
 header{display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:600}
-form,#account{display:flex;flex-direction:column;gap:8px}
+fieldset{border:0;min-width:0}
+form,fieldset,#account{display:flex;flex-direction:column;gap:8px}
 input,button{font:inherit;border-radius:7px;border:1px solid rgba(255,255,255,0.14);padding:8px 10px}
 input{background:#0d1018;color:inherit;outline:none}
 input:focus{border-color:#5dade2}
@@ -27,12 +28,14 @@ button.primary{background:#3b8fc5;border-color:transparent;color:#fff;font-weigh
 <div class="card">
   <header><span>账户</span><button id="close" type="button" aria-label="关闭">×</button></header>
   <form id="form" hidden>
+    <fieldset hidden>
     <input id="name" autocomplete="username" placeholder="名字" aria-label="名字" maxlength="24" required>
     <input id="password" type="password" autocomplete="current-password" placeholder="密码" aria-label="密码" minlength="6" maxlength="200" required>
     <div class="row">
       <button class="primary" type="submit">登录</button>
-      <button id="register" type="button">注册</button>
+      <button id="register" type="button" hidden>注册</button>
     </div>
+    </fieldset>
     <button id="sso" type="button" hidden></button>
   </form>
   <div id="account" hidden>

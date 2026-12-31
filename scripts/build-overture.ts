@@ -34,6 +34,7 @@ execFileSync('tar', ['czf', join(out, 'overture.tar.gz'), '-C', stage, '.'], { e
 rmSync(stage, { recursive: true });
 const archive = readFileSync(join(out, 'overture.tar.gz')), sha256 = createHash('sha256').update(archive).digest('hex');
 
+const withSso = { input: 'sso', equals: true }, unlessKept = { input: 'keep_login', equals: false, mode: 'overwrite' };
 const tag = process.env.RELEASE_TAG || `v${json(join(root, 'package.json')).version}`;
 const repo = `https://github.com/${process.env.GITHUB_REPOSITORY || 'FullPeople/obr-suite'}`;
 writeFileSync(join(out, 'overture.json'), JSON.stringify({
@@ -54,14 +55,20 @@ writeFileSync(join(out, 'overture.json'), JSON.stringify({
     compatibilityDate: config.compatibility_date,
     durableObjects: config.durable_objects.bindings.map((b: { name: string; class_name: string }) => ({ binding: b.name, className: b.class_name, storage: 'sqlite' })),
     assetsRouting: { runWorkerFirst: config.assets.run_worker_first },
-    vars: [['OIDC_ISSUER', 'oidc_issuer'], ['OIDC_CLIENT_ID', 'oidc_client_id'], ['OIDC_NAME', 'oidc_name']].map(([name, id]) => ({ name, value: `\${input:${id}}` })),
+    vars: [['PASSWORD_LOGIN', 'password_login'], ['ALLOW_GUESTS', 'guests'], ['OIDC_ISSUER', 'oidc_issuer'], ['OIDC_CLIENT_ID', 'oidc_client_id'], ['OIDC_NAME', 'oidc_name']].map(([name, id]) => ({ name, value: `\${input:${id}}` })),
   },
   inputs: [
     { id: 'domain', kind: 'domain', label: l('域名', 'Domain'), help: l('留空则使用 workers.dev 域名', 'Leave empty to use the workers.dev hostname') },
-    { id: 'oidc_issuer', kind: 'text', label: 'OIDC issuer', placeholder: 'https://id.example.com', help: l('留空则只用名字和密码登录；覆盖部署时留空会保留现有设置', 'Leave empty for name and password sign-in only; an overwrite keeps the current settings') },
-    { id: 'oidc_client_id', kind: 'text', label: 'OIDC client ID' },
-    { id: 'oidc_client_secret', kind: 'password', label: 'OIDC client secret', help: l('公共客户端留空', 'Leave empty for a public client') },
-    { id: 'oidc_name', kind: 'text', label: l('SSO 按钮名称', 'SSO button label') },
+    { id: 'keep_login', kind: 'toggle', onlyMode: 'overwrite', default: true, label: l('保留现有登录设置', 'Keep the current sign-in settings') },
+    { id: 'password_login', kind: 'select', default: 'open', visibleWhen: unlessKept, label: l('密码登录', 'Password sign-in'), help: l('关闭注册前先注册好账户；停用时需要启用 SSO', 'Register your accounts before closing registration; turning this off needs SSO'), options: [
+      { value: 'open', label: l('启用，开放注册', 'On, anyone can register') }, { value: 'closed', label: l('启用，关闭注册', 'On, registration closed') }, { value: 'off', label: l('停用', 'Off') },
+    ] },
+    { id: 'sso', kind: 'toggle', visibleWhen: unlessKept, label: l('SSO 登录', 'SSO sign-in') },
+    { id: 'oidc_issuer', kind: 'text', label: 'OIDC issuer', placeholder: 'https://id.example.com', visibleWhen: withSso, required: true },
+    { id: 'oidc_client_id', kind: 'text', label: 'OIDC client ID', visibleWhen: withSso, required: true },
+    { id: 'oidc_client_secret', kind: 'password', label: 'OIDC client secret', visibleWhen: withSso, help: l('公共客户端留空', 'Leave empty for a public client') },
+    { id: 'oidc_name', kind: 'text', label: l('SSO 按钮名称', 'SSO button label'), visibleWhen: withSso },
+    { id: 'guests', kind: 'toggle', visibleWhen: unlessKept, label: l('允许访客', 'Allow guests'), help: l('房间内的玩家不登录也能使用背包和日志；认领房间仍需登录', 'Players in a room can use bags and the log without signing in; claiming a room still needs an account') },
   ],
   capabilities: ['worker', 'assets', 'secrets', 'domains'],
   steps: [{ id: 'assets', label: l('上传静态资源', 'Upload assets') }, { id: 'worker', label: l('部署 Worker', 'Deploy the Worker'), weight: 2 }, { id: 'domain', label: l('绑定域名', 'Attach the domain'), optional: true }],

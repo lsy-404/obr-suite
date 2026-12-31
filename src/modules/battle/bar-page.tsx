@@ -1,7 +1,7 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { BC_ACCOUNT_CHANGED } from "../../cloud";
+import { BC_ACCOUNT_CHANGED, roomLinked } from "../../cloud";
 import { bindPanelDrag } from "../../utils/panelDrag";
 import { PANEL_IDS } from "../../utils/panelLayout";
 import { parseStatInput, patchBubbles } from "../../utils/statEdit";
@@ -10,7 +10,7 @@ import { readResources } from "../resourceTracker/storage";
 import { textColorFor } from "../statusTracker/types";
 import { openTerm } from "../glossary";
 import { itemAction } from "./actions";
-import { bagsLinked, consume, openBags, ownBag } from "./bags";
+import { consume, openBags, ownBag } from "./bags";
 import { speedOf, spent } from "./combat";
 import { Art } from "./art";
 import { actionGlyph } from "./glyph-map";
@@ -84,7 +84,7 @@ function Bar({ gm }: { gm: boolean }) {
   useEffect(() => grip.current ? bindPanelDrag(grip.current, PANEL_IDS.battleBar) : undefined, [!unit]);
   useEffect(() => { setLayout(readLayout(owner)); setFilter({}); }, [owner]);
   useEffect(() => {
-    const check = () => void bagsLinked().then(setLinked);
+    const check = () => void roomLinked().then(setLinked);
     check();
     const offs = [OBR.broadcast.onMessage(BC_ACCOUNT_CHANGED, check), OBR.room.onMetadataChange(check)];
     return () => offs.forEach(off => off());

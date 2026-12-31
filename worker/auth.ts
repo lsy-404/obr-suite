@@ -45,7 +45,10 @@ export async function currentUser(c: Ctx): Promise<User | null> {
   return s && { uid: s.uid, name: s.name };
 }
 
-export const ssoReady = (env: Env) => !!(env.OIDC_ISSUER && env.OIDC_CLIENT_ID);
+// Overture 会把隐藏输入的占位符原样写入变量，因此要求 issuer 是有效地址
+export const ssoReady = (env: Env) => URL.canParse(env.OIDC_ISSUER ?? '') && !!env.OIDC_CLIENT_ID;
+export const passwordMode = (env: Env) => env.PASSWORD_LOGIN || 'open';
+export const guestsAllowed = (env: Env) => env.ALLOW_GUESTS === 'true';
 let discovered: Promise<oidc.Configuration> | null = null;
 function discover(env: Env) {
   if (!discovered) {

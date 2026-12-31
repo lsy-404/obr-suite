@@ -1,5 +1,5 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { cloudJson, cloudSession, roomPath, ROOM_KEY } from "../../cloud";
+import { cloudJson, roomPath } from "../../cloud";
 import { inventoryDocuments, inventoryProjection, type InventoryDefinition } from "../../workbench/inventory";
 import type { Container, InventoryAuthority } from "../../workbench/inventory-model";
 import { cardWrite } from "../characterCards/card-write";
@@ -16,7 +16,6 @@ export const bagsOf = (unit: Unit | undefined): InventoryDefinition[] => {
   const own = ownBag(unit);
   return [...(own ? [own] : []), { id: publicBag(), name: "公共仓库", kind: "public", write: true }];
 };
-export const bagsLinked = async () => !!cloudSession() && typeof (await OBR.room.getMetadata())[ROOM_KEY] === "string";
 export const openBags = () => inventoryDocuments({
   send: async ({ sharedDocument: d }: any) => cloudJson(`${roomPath()}/documents/${d.key}`, d.operation === "read" ? {} : { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expected: d.expected, data: d.data }) }),
 } as any, OBR.room.id);

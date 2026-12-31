@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { accounts, currentUser, session, ssoClaim, ssoFinish, ssoReady, ssoStart, type App } from './auth';
+import { accounts, currentUser, guestsAllowed, passwordMode, session, ssoClaim, ssoFinish, ssoReady, ssoStart, type App } from './auth';
 import type { Env, User } from './env';
 import type { CardRow, LogEntry } from './room';
 import { parseXlsx } from './xlsx';
@@ -68,9 +68,17 @@ app.get('/api/chm', async c => {
   return out;
 });
 
-app.get('/api/auth/config', c => c.json({ sso: ssoReady(c.env) ? { name: c.env.OIDC_NAME || 'SSO' } : null }));
+app.get('/api/auth/config', c => {
+  const mode = passwordMode(c.env), sso = ssoReady(c.env) ? { name: c.env.OIDC_NAME || 'SSO' } : null;
+  if (mode === 'off' && !sso) return c.json({ error: '没有启用任何登录方式' }, 500);
+  c.header('cache-control', 'max-age=60');
+  return c.json({ password: mode === 'off' ? null : { register: mode === 'open' }, sso, guests: guestsAllowed(c.env) });
+});
 
 async function credentials(c: Ctx, create: boolean) {
+  const mode = passwordMode(c.env);
+  if (mode === 'off') return c.json({ error: '密码登录未启用' }, 403);
+  if (create && mode !== 'open') return c.json({ error: '注册已关闭' }, 403);
   const body = await readJson(c, 4096);
   const name = isObject(body) && typeof body.name === 'string' ? body.name.trim() : '';
   const password = isObject(body) && typeof body.password === 'string' ? body.password : '';
@@ -111,13 +119,13 @@ app.post('/api/rooms/:room/claim', async c => {
   return key ? c.json({ key }) : c.json({ error: '这个房间已被其他账户认领' }, 409);
 });
 
-/** 房间内的受保护操作：要求登录且持有房间密钥。 */
+/** 房间内的受保护操作：要求持有房间密钥，未开放访客时还要求登录。 */
 async function member(c: Ctx, roomId: string) {
   const user: User | null = await currentUser(c);
-  if (!user) return c.json({ error: '请先登录' }, 401);
+  if (!user && !guestsAllowed(c.env)) return c.json({ error: '请先登录' }, 401);
   const stub = roomStub(c.env, roomId);
   if (!stub) return c.json({ error: '房间号无效' }, 400);
-  const access = await stub.access(user.uid, c.req.header('x-room-key') ?? '');
+  const access = await stub.access(user?.uid ?? '', c.req.header('x-room-key') ?? '');
   return access ? { stub, owner: access.owner } : c.json({ error: '房间密钥不正确，请让房主登录账户后重试' }, 403);
 }
 

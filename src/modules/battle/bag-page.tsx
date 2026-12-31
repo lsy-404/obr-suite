@@ -1,7 +1,7 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { BC_ACCOUNT_CHANGED, cloudSession } from "../../cloud";
+import { BC_ACCOUNT_CHANGED, cloudSession, roomLinked } from "../../cloud";
 import { startSceneSync } from "../../state";
 import { bindPanelDrag } from "../../utils/panelDrag";
 import { PANEL_IDS } from "../../utils/panelLayout";
@@ -10,7 +10,7 @@ import { stockWeight, type Container, type Stock } from "../../workbench/invento
 import { openAccount } from "../account";
 import { flatten, itemAction } from "./actions";
 import { stripTagsToText } from "../dice/tags";
-import { BAG_CHANGED, bagCommand, bagsLinked, bagsOf, openBags, ownBag, publicBag, readBoxes } from "./bags";
+import { BAG_CHANGED, bagCommand, bagsOf, openBags, ownBag, publicBag, readBoxes } from "./bags";
 import { attackLine, displaced, kindOf, rawOf, shelfOf, slotOf, twoHanded, type Shelf, type Slot } from "./gear";
 import { Art } from "./art";
 import { itemGlyph } from "./glyph-map";
@@ -47,7 +47,7 @@ function Bag() {
   };
   useEffect(() => bindPanelDrag(head.current!, PANEL_IDS.battleBag), []);
   useEffect(() => {
-    const check = async () => setLinked(await bagsLinked());
+    const check = async () => setLinked(await roomLinked());
     void OBR.player.getRole().then(r => setGm(r === "GM"));
     void check();
     const offs = [OBR.broadcast.onMessage(BC_ACCOUNT_CHANGED, () => void check()), OBR.room.onMetadataChange(() => void check())];

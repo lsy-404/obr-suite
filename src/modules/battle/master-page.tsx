@@ -1,14 +1,14 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { BC_ACCOUNT_CHANGED, cloudSession } from "../../cloud";
+import { BC_ACCOUNT_CHANGED, cloudSession, roomLinked } from "../../cloud";
 import { startSceneSync } from "../../state";
 import { bindPanelDrag } from "../../utils/panelDrag";
 import { PANEL_IDS } from "../../utils/panelLayout";
 import type { Stock } from "../../workbench/inventory-model";
 import { openAccount } from "../account";
 import { textColorFor } from "../statusTracker/types";
-import { bagCommand, bagsLinked, openBags, ownBag, readBoxes } from "./bags";
+import { bagCommand, openBags, ownBag, readBoxes } from "./bags";
 import { Glyph } from "./icons";
 import { send, useReady, useUnits } from "./page";
 import { Choices, Head, ItemFinder, Stepper } from "./parts";
@@ -26,7 +26,7 @@ function Master() {
   useEffect(() => bindPanelDrag(head.current!, PANEL_IDS.battleMaster), []);
   useEffect(() => {
     const read = () => void readWorld().then(w => { const rules = rulesOf(readPlugins(w.metadata)); setStates([...new Map([...catalog(w, rules).values()].map(s => [s.name, s])).values()]); });
-    const check = () => void bagsLinked().then(setLinked);
+    const check = () => void roomLinked().then(setLinked);
     read(); check();
     void OBR.player.getSelection().then(s => setPicked(s ?? []));
     const offs = [OBR.player.onChange(p => setPicked(p.selection ?? [])), OBR.scene.onMetadataChange(read), OBR.broadcast.onMessage(BC_ACCOUNT_CHANGED, check), OBR.room.onMetadataChange(check)];

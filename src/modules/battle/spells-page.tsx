@@ -1,13 +1,13 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { BC_ACCOUNT_CHANGED, cloudSession } from "../../cloud";
+import { BC_ACCOUNT_CHANGED, cloudSession, roomLinked } from "../../cloud";
 import { startSceneSync } from "../../state";
 import { bindPanelDrag } from "../../utils/panelDrag";
 import { PANEL_IDS } from "../../utils/panelLayout";
 import { openAccount } from "../account";
 import { damageType } from "./actions";
-import { bagsLinked, editCard } from "./bags";
+import { editCard } from "./bags";
 import { Art } from "./art";
 import { actionGlyph } from "./glyph-map";
 import { Icon } from "./icons";
@@ -26,7 +26,7 @@ function Spells() {
   const [linked, setLinked] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(""), [text, setText] = useState(""), [level, setLevel] = useState(-1), [focus, setFocus] = useState<Shown | null>(null);
   useEffect(() => bindPanelDrag(head.current!, PANEL_IDS.battleSpells), []);
   useEffect(() => {
-    const check = () => void bagsLinked().then(setLinked);
+    const check = () => void roomLinked().then(setLinked);
     check();
     const offs = [OBR.broadcast.onMessage(BC_ACCOUNT_CHANGED, check), OBR.room.onMetadataChange(check)];
     return () => offs.forEach(off => off());
