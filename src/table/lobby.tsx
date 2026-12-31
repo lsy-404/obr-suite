@@ -19,7 +19,7 @@ export function Lobby({ onSignOut }: { onSignOut: () => void }) {
   const remove = (row: Row) => { if (confirm(row.owner ? `删除“${row.name}”及其中的全部场景、图片和角色卡？` : `从列表移除“${row.name}”？`)) void run(async () => { await request(`/api/tables/${row.room}`, { method: "DELETE" }); await load(); }); };
   return <div class="lobby">
     <header><h1>全能套装</h1><span>{cloudSession()?.user.name}</span><button class="icon" title="退出登录" aria-label="退出登录" onClick={signOut}><Icon name="exit" /></button></header>
-    <form class="row" onSubmit={e => { e.preventDefault(); void create(); }}><input value={name} onInput={e => setName(e.currentTarget.value)} placeholder="新房间的名字" aria-label="新房间的名字" maxLength={60} /><button class="primary" disabled={busy}>新建房间</button></form>
+    <form class="row" onSubmit={e => { e.preventDefault(); void create(); }}><input value={name} onInput={e => setName(e.currentTarget.value)} placeholder="新房间的名字" aria-label="新房间的名字" autoComplete="off" data-1p-ignore data-lpignore="true" maxLength={60} /><button class="primary" disabled={busy}>新建房间</button></form>
     <p class="message" role="alert">{message}</p>
     <ul>{rows?.map(row => <li key={row.room}><a href={`#${row.room}`}>{row.owner ? <Icon name="crown" /> : null}<b>{row.name}</b></a>
       {row.owner ? <button class="icon" title="改名" aria-label={`给${row.name}改名`} onClick={() => rename(row)}><Icon name="edit" /></button> : null}

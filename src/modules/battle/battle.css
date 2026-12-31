@@ -1,4 +1,4 @@
-:root { color-scheme: light dark; --ink: #17120e; --panel: #211a14; --raise: #2e251c; --line: #4a3b2a; --gold: #d6b06a; --text: #efe5d2; --dim: #a8977d; --red: #d8543f; --green: #86c27c; --gilt: #a98148; }
+:root { color-scheme: normal; --ink: #17120e; --panel: #211a14; --raise: #2e251c; --line: #4a3b2a; --gold: #d6b06a; --text: #efe5d2; --dim: #a8977d; --red: #d8543f; --green: #86c27c; --gilt: #a98148; }
 * { box-sizing: border-box; margin: 0; }
 html, body, #root { height: 100%; background: transparent; overflow: hidden; }
 body { font: 12px/1.35 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--text); user-select: none; }
