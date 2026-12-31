@@ -14,6 +14,7 @@
     "build:card-viewer": "node tools/build-legacy-card-viewer.mjs",
     "typecheck": "tsc --noEmit && tsc -p worker/tsconfig.json",
     "build:site": "node scripts/build-site.ts",
+    "build:icons": "node scripts/battle-icons.ts",
     "dev:worker": "wrangler dev --port 8799",
     "deploy": "npm run build:site && wrangler deploy",
     "package:overture": "node scripts/build-overture.ts"
@@ -29,6 +30,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261229.1",
+    "@iconify-json/game-icons": "^1.2.4",
     "@playwright/test": "1.63.0",
     "@preact/preset-vite": "^2.10.5",
     "@types/react": "^19.1.12",

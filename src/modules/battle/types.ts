@@ -8,6 +8,7 @@ export const BC_COMMAND = `${BATTLE}/command`;
 export const BC_COMMIT = `${BATTLE}/commit`;
 export const BC_LOG = `${BATTLE}/log`;
 export const BC_LOG_CHANGED = `${BATTLE}/log-changed`;
+export const BC_TIP = `${BATTLE}/tip`;
 export const BC_ASK = `${BATTLE}/ask`;
 export const BC_ANSWER = `${BATTLE}/answer`;
 export const BC_STATE = `${BATTLE}/state`;
@@ -18,7 +19,7 @@ export const ABILITIES: Ability[] = ["str", "dex", "con", "int", "wis", "cha"];
 export const ABILITY_NAMES: Record<Ability, string> = { str: "力量", dex: "敏捷", con: "体质", int: "智力", wis: "感知", cha: "魅力" };
 
 export type Cost = "action" | "bonus" | "reaction" | "free";
-export type Group = "common" | "weapon" | "spell" | "feature";
+export type Group = "common" | "weapon" | "spell" | "feature" | "item";
 export interface Damage { dice: string; type: string }
 export interface Area { shape: "sphere" | "cone" | "line"; size: number; width?: number }
 
@@ -42,6 +43,8 @@ export interface Action {
   /** Extra dice per slot level above the spell's own. */
   upcast?: string;
   concentration?: boolean;
+  school?: string;
+  english?: string;
   /** Turn flag set by common actions. */
   flag?: "dash" | "dodge" | "disengage" | "hide";
   desc?: string;
@@ -145,6 +148,9 @@ export interface HurtRow { id: string; damage: { type: string; amount: number }[
 export type Command =
   | { kind: "aim"; unitId: string; action: Action; level?: number }
   | { kind: "cancel" }
+  | { kind: "tip"; tip: Tip | null }
+  /** Saves the bar width after a drag, or changes the number of rows. */
+  | { kind: "size"; width?: number; rows?: number }
   | { kind: "tool" }
   | { kind: "end-turn" }
   | { kind: "answer"; id: string; option: string | null }
@@ -153,4 +159,8 @@ export type Command =
   | { kind: "undo"; ids: string[] }
   | { kind: "say"; text: string; gm: boolean }
   | { kind: "panel"; panel: "bag" | "log" | "rules" | "damage" };
-export interface BarState { unitId: string | null; aim: string | null; inCombat: boolean; activeId: string | null; tool: boolean; waiting: boolean; asks: Ask[] }
+export interface Sheet { name: string; image: string; note: string; hp: number | null; maxHp: number; tempHp: number; abilities: Record<Ability, number>; saves: Record<Ability, number>; facts: [string, string][]; statuses: Status[] }
+/** Hover card above the bar; x is the pointed slot's center in bar pixels. */
+export type Tip = { x: number } & ({ action: Action; level?: number; why?: string } | { sheet: Sheet });
+export interface Target { name: string; image?: string; hp?: number | null; maxHp?: number; text: string; bad: boolean }
+export interface BarState { unitId: string | null; aim: string | null; level: number | null; target: Target | null; inCombat: boolean; activeId: string | null; tool: boolean; waiting: boolean; asks: Ask[] }

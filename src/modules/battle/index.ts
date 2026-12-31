@@ -1,6 +1,6 @@
 import OBR, { type Item, type Player } from "@owlbear-rodeo/sdk";
 import { assetUrl } from "../../asset-base";
-import { PANEL_IDS, BC_PANEL_DRAG_END, BC_PANEL_RESET, getPanelOffset, registerPanelBbox } from "../../utils/panelLayout";
+import { PANEL_IDS, BC_PANEL_DRAG_END, BC_PANEL_RESET, getPanelOffset, getPanelSize, registerPanelBbox, setPanelOffset, setPanelSize } from "../../utils/panelLayout";
 import { setPanelOpen } from "../../utils/panelObstacles";
 import { onViewportResize } from "../../utils/viewportAnchor";
 import { BROADCAST_DICE_ROLL, isGlobalDarkRollEnabled, type DiceRollPayload } from "../dice";
@@ -17,10 +17,11 @@ import { distance, measure, provoked, readField, route, type Field, type Route }
 import { compose, readCloud, readLocal, saveLocal, upload } from "./log";
 import { draw, erase, type Drawing } from "./overlay";
 import { d20, roll } from "./roll";
+import { BAR_W, barHeight, PHONE, saveRows } from "./size";
 import { carryRules, facts, keepRules, readPlugins, rulesOf, type Rules } from "./rules";
 import {
-  ASK_MS, BATTLE, BC_AIM, BC_ANSWER, BC_ASK, BC_COMMAND, BC_COMMIT, BC_LOG, BC_STATE, BC_STATE_QUERY, RULES_KEY, TURN_KEY,
-  type Action, type Ask, type BarState, type Command, type Commit, type HurtRow, type LogEntry, type Op, type Undo, type Unit,
+  ASK_MS, BATTLE, BC_AIM, BC_ANSWER, BC_ASK, BC_COMMAND, BC_COMMIT, BC_LOG, BC_STATE, BC_STATE_QUERY, BC_TIP, RULES_KEY, TURN_KEY,
+  type Action, type Ask, type BarState, type Command, type Commit, type HurtRow, type LogEntry, type Op, type Target, type Tip, type Undo, type Unit,
 } from "./types";
 import { isUnit, loadCard, loadUnits, readWorld, slots, type World } from "./unit";
 
@@ -37,7 +38,7 @@ let field: { at: number; load: Promise<Field> } | null = null;
 let selection: string[] = [], chosen: string | null = null, activeId: string | null = null;
 let aim: { unitId: string; action: Action; level?: number } | null = null, toolOn = false, busy = false;
 let pointer: { at: Vec2; free: boolean } | null = null, previewing = false, previewKey = "";
-let asks: Ask[] = [], waiting = false;
+let asks: Ask[] = [], waiting = false, target: Target | null = null, tip: Tip | null = null;
 const noticed = new Set<string>();
 const hpSeen = new Map<string, number>(), walked = new Map<string, number>(), placed = new Map<string, Vec2>(), moving = new Set<string>();
 
@@ -84,7 +85,7 @@ async function refresh(ctx: Ctx): Promise<Ctx> {
 
 let sent = "";
 function publish(force = false) {
-  const state: BarState = { unitId: chosen, aim: aim?.action.id ?? null, inCombat: inCombat(), activeId, tool: toolOn, waiting, asks };
+  const state: BarState = { unitId: chosen, aim: aim?.action.id ?? null, level: aim?.level ?? null, target: aim ? target : null, inCombat: inCombat(), activeId, tool: toolOn, waiting, asks };
   const text = JSON.stringify(state);
   if (force || text !== sent) void local(BC_STATE, state);
   sent = text;
@@ -259,7 +260,7 @@ function weaponFor(ctx: Ctx, unit: Unit, target: Unit): Action | null {
 const turnBlock = (unit: Unit) => !gm && inCombat() && activeId && activeId !== unit.id ? "还没轮到你" : null;
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 
-interface Plan { drawing: Drawing; run?: () => Promise<void> }
+interface Plan { drawing: Drawing; target?: Target; run?: () => Promise<void> }
 
 async function plan(at: Vec2, free: boolean): Promise<Plan> {
   const ctx = await context(), unit = ctx.units.find(u => u.id === chosen), dpi = ctx.field.dpi;
@@ -274,7 +275,7 @@ async function plan(at: Vec2, free: boolean): Promise<Plan> {
     const slot = action.level ? slots(unit).find(s => s.level === (level ?? action.level)) : undefined;
     if (slot) ops.push({ kind: "slot", id: unit.id, level: slot.level, current: slot.current, max: slot.max });
     if (action.concentration && outcome.entry.kind !== "note") ops.push({ kind: "status", id: unit.id, add: ["专注"] });
-    if (action.stock) void local(BC_AIM, { used: action.stock, unitId: unit.id });
+    if (action.stock) void local(BC_AIM, { used: action.stock, name: action.name, unitId: unit.id });
     aim = null;
     await commit([...ops, ...outcome.ops], outcome.entry, undo && [undo]);
     await events.after(now, now.units.find(u => u.id === unit.id) ?? unit, outcome.hurt, outcome.entry.kind === "attack");
@@ -287,6 +288,7 @@ async function plan(at: Vec2, free: boolean): Promise<Plan> {
     const odds = hit.map(u => `${u.name} ${percent(saveChance(ctx, unit, u, action, point))}`).slice(0, 6);
     return {
       drawing: { area: polygon, rings: hit.map(u => ({ unit: u, color: u.side === unit.side ? GREEN : RED })), label: label(block ?? (odds.join(" · ") || "没有目标"), block ? RED : GOLD) },
+      target: { name: hit.length === 1 ? hit[0].name : hit.length ? `${hit.length} 个目标` : "没有目标", text: block ?? odds.join(" · "), bad: !!block },
       ...(!block && { run: async () => finish(() => save(ctx, unit, hit, action, point, roller, level), action, null) }),
     };
   }
@@ -300,6 +302,7 @@ async function plan(at: Vec2, free: boolean): Promise<Plan> {
       : action.save ? [`${percent(saveChance(ctx, unit, target, action, unit.center))} 失败`] : [];
     const text = block ? `${action.name}：${block}` : [`${action.name}`, odds.filter(Boolean).join(" · "), walkText].filter(Boolean).join(" · ");
     return {
+      target: { name: target.name, image: target.image, ...(known && { hp: target.hp, maxHp: target.maxHp }), text: block ?? [...odds, walkText].filter(Boolean).join(" · "), bad: !!block },
       drawing: { path: c.route?.points, rings: [{ unit: target, color: block ? "#8a8078" : target.side === unit.side ? GREEN : RED }], label: label(text, block ? RED : GOLD, { x: target.center.x, y: target.center.y - (target.size - 1) * dpi / 2 }) },
       ...(!block && { run: async () => {
         let undo: Undo | undefined, actor = unit, now: Ctx = ctx, foe = target;
@@ -339,8 +342,9 @@ async function preview() {
       const key = [Math.floor(at.x / half), Math.floor(at.y / half), free, version, chosen, aim?.action.id, aim?.level, activeId].join();
       if (key === previewKey) break;
       previewKey = key;
-      const { drawing } = await plan(at, free);
+      const { drawing, target: seen } = await plan(at, free);
       if (!toolOn || busy) break;
+      if (JSON.stringify(seen ?? null) !== JSON.stringify(target)) { target = seen ?? null; publish(); }
       await draw(drawing, f.dpi);
     }
   } catch (error) { console.warn("[battle] preview failed", error); }
@@ -366,11 +370,12 @@ async function use(command: Extract<Command, { kind: "aim" }>) {
     if (slot) ops.push({ kind: "slot", id: unit.id, level: slot.level, current: slot.current, max: slot.max });
     if (action.flag === "hide") return commit(ops, (await stealth(unit, { id: me, hidden: true })).entry);
     const works = await cast(ctx, unit, null, action, level);
+    if (action.stock) void local(BC_AIM, { used: action.stock, name: action.name, unitId: unit.id });
     if (works && action.concentration) ops.push({ kind: "status", id: unit.id, add: ["专注"] });
     await commit(ops, { gm: !unit.item.visible, kind: "note", text: works ? `${unit.name} 使用 ${action.name}` : `${unit.name} 的${action.name}被反制` });
   });
   aim = aim?.action.id === action.id && aim.level === level ? null : { unitId, action, level };
-  previewKey = "";
+  previewKey = ""; target = null;
   if (aim && !toolOn) await OBR.tool.activateTool(TOOL);
   publish();
   void preview();
@@ -391,6 +396,8 @@ async function rewind(ids: string[]) {
 function command(c: Command) {
   if (c.kind === "aim") void use(c);
   if (c.kind === "cancel") { aim = null; previewKey = ""; publish(); void preview(); }
+  if (c.kind === "tip") void showTip(c.tip);
+  if (c.kind === "size") resize(c);
   if (c.kind === "tool") void OBR.tool.activateTool(toolOn ? SELECT_TOOL : TOOL);
   if (c.kind === "end-turn" && activeId && controls(itemOf(activeId))) void OBR.broadcast.sendMessage(BROADCAST_END_TURN_REQUEST, { activeId }, { destination: "ALL" });
   if (c.kind === "answer") void OBR.broadcast.sendMessage(BC_ANSWER, { id: c.id, option: c.option }, { destination: "ALL" });
@@ -468,16 +475,45 @@ function observe(next: Item[]) {
 
 type PanelName = "bar" | "bag" | "log" | "damage" | "ask";
 const NAMES: PanelName[] = ["bar", "bag", "log", "damage", "ask"];
-const BAR_H = 132;
 const wanted: Record<"bag" | "log" | "damage", boolean> = { bag: false, log: false, damage: false }, open = new Map<PanelName, string>();
 let viewport: [number, number] = [1280, 720], syncing = false, again = false;
 
 interface Box { left: number; top: number; width: number; height: number }
 function box(name: PanelName): Box {
-  const [vw, vh] = viewport, phone = vw < 700, off = getPanelOffset(PANELS[name].panel);
-  const width = Math.min({ bar: 940, bag: 600, log: 340, damage: 380, ask: 400 }[name], vw - (phone ? 0 : 24)), height = Math.min({ bar: BAR_H, bag: 400, log: 460, damage: 520, ask: 118 + 40 * (asks[0]?.options.length ?? 1) }[name], vh - BAR_H - 24);
-  const at = { bar: { left: (vw - width) / 2, top: vh - height - (phone ? 0 : 12) }, bag: { left: (vw - width) / 2, top: vh - BAR_H - height - (phone ? 6 : 20) }, log: { left: phone ? 0 : 64, top: Math.max(8, vh - BAR_H - height - (phone ? 6 : 20)) }, damage: { left: phone ? 0 : wanted.log && vw > 1100 ? 416 : 64, top: Math.max(8, vh - BAR_H - height - (phone ? 6 : 20)) }, ask: { left: (vw - width) / 2, top: vh - BAR_H - height - (phone ? 10 : 32) } }[name];
+  const [vw, vh] = viewport, phone = vw < PHONE, off = getPanelOffset(PANELS[name].panel), bar = barHeight(vw);
+  const width = Math.min({ bar: phone ? vw : getPanelSize(PANEL_IDS.battleBar)?.width ?? BAR_W, bag: 600, log: 340, damage: 380, ask: 400 }[name], vw - (phone ? 0 : 24)), height = name === "bar" ? bar : Math.min({ bag: 400, log: 460, damage: 520, ask: 118 + 40 * (asks[0]?.options.length ?? 1) }[name], vh - bar - 24);
+  const above = vh - bar - height - (phone ? 6 : 18), middle = (vw - width) / 2, left = phone ? 0 : 64;
+  const at = { bar: { left: middle, top: vh - height - (phone ? 0 : 8) }, bag: { left: middle, top: above }, log: { left, top: Math.max(8, above) }, damage: { left: wanted.log && vw > 1100 ? 416 : left, top: Math.max(8, above) }, ask: { left: middle, top: above - (phone ? 4 : 12) } }[name];
   return { width, height, left: Math.max(0, Math.min(at.left + off.dx, vw - width)), top: Math.max(0, Math.min(at.top + off.dy, vh - height)) };
+}
+function resize({ width, rows }: { width?: number; rows?: number }) {
+  if (rows) saveRows(rows);
+  if (width) {
+    const before = box("bar"), off = getPanelOffset(PANEL_IDS.battleBar);
+    setPanelSize(PANEL_IDS.battleBar, { width, height: before.height });
+    setPanelOffset(PANEL_IDS.battleBar, { dx: off.dx + before.left - box("bar").left, dy: off.dy });
+    // 拖动时页面已经改过宽度，避免重开弹层
+    if (open.has("bar")) open.set("bar", JSON.stringify(box("bar")));
+  }
+  void syncPanels();
+}
+
+const TIP = `${BATTLE}/tip`, TIP_H = 340;
+let tipOpen = false, tipWork = Promise.resolve();
+function showTip(next: Tip | null) {
+  tip = next;
+  void local(BC_TIP, tip);
+  tipWork = tipWork.then(async () => {
+    if (!!tip === tipOpen) return;
+    if (!tip) { tipOpen = false; await OBR.popover.close(TIP); return; }
+    const bar = box("bar"), below = bar.top < 200, height = Math.min(TIP_H, below ? viewport[1] - bar.top - bar.height - 4 : bar.top - 4);
+    tipOpen = true;
+    await OBR.popover.open({
+      id: TIP, url: assetUrl(`battle-tip.html${below ? "?below" : ""}`), width: bar.width, height, anchorReference: "POSITION", anchorPosition: { left: bar.left, top: below ? bar.top + bar.height + 4 : bar.top - height - 4 },
+      anchorOrigin: { horizontal: "LEFT", vertical: "TOP" }, transformOrigin: { horizontal: "LEFT", vertical: "TOP" }, hidePaper: true, disableClickAway: true, marginThreshold: 0,
+    });
+  }).catch(error => console.warn("[battle] tip failed", error));
+  return tipWork;
 }
 const PANELS: Record<PanelName, { page: string; panel: string }> = {
   bar: { page: "battle-bar.html", panel: PANEL_IDS.battleBar }, bag: { page: "battle-bag.html", panel: PANEL_IDS.battleBag }, log: { page: "battle-log.html", panel: PANEL_IDS.battleLog },
@@ -495,6 +531,7 @@ async function syncPanels() {
       for (const name of NAMES) {
         const want = alive && ready && (name === "bar" ? !!chosen : name === "ask" ? asks.length > 0 : wanted[name]), b = box(name), key = want ? JSON.stringify(b) : "", id = `${BATTLE}/${name}`;
         if ((open.get(name) ?? "") === key) continue;
+        if (name === "bar" && tip) void showTip(null);
         if (open.has(name)) await OBR.popover.close(id);
         open.delete(name);
         if (want) {
@@ -558,7 +595,7 @@ export async function setupBattle(): Promise<void> {
     }),
     OBR.party.onChange(p => { party = p; }),
     OBR.broadcast.onMessage(BC_COMMAND, e => command(e.data as Command)),
-    OBR.broadcast.onMessage(BC_STATE_QUERY, () => publish(true)),
+    OBR.broadcast.onMessage(BC_STATE_QUERY, () => { publish(true); if (tip) void local(BC_TIP, tip); }),
     OBR.broadcast.onMessage(BC_COMMIT, e => { if (recorder()) void apply(e.data as Commit); }),
     OBR.broadcast.onMessage(BC_LOG, e => saveLocal([e.data as LogEntry])),
     OBR.broadcast.onMessage(BC_ASK, e => {

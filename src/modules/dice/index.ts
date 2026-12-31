@@ -1,3 +1,4 @@
+import { barHeight } from "../battle/size";
 import type {DiceHistoryVisibility} from './history-policy';
 import {WORKBENCH_DEV} from '../../workbench/channel';
 import {setupWorkbenchDice,teardownWorkbenchDice} from '../../workbench/dice';
@@ -83,7 +84,7 @@ const HISTORY_H = 218;
 // offset which was 5+64+4 px). The panel is inert via
 // disablePointerEvents so this is purely a visual anchor.
 const HISTORY_RIGHT_OFFSET = 5;
-const historyBottomOffset = () => getState().enabled.battle ? 156 : 12;
+const historyBottomOffset = () => getState().enabled.battle ? barHeight(innerWidth) + 20 : 12;
 // Broadcast that the history modal is open / closed. Internal-only —
 // no external consumers since the cluster's "投骰记录" toggle and the
 // dedicated trigger button were both removed.

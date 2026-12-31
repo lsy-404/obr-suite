@@ -1,4 +1,4 @@
-import type { Action } from "./types";
+import glyphs from "./glyphs.json";
 
 const PATHS = {
   sword: "M14.5 17.5 4 7V4h3l10.5 10.5M13 19l6-6M16 16l4 4",
@@ -27,19 +27,4 @@ const PATHS = {
 };
 export type IconName = keyof typeof PATHS;
 export const Icon = ({ name, color }: { name: IconName; color?: string }) => <svg class="i" viewBox="0 0 24 24" style={color ? { color } : undefined}><path d={PATHS[name]} /></svg>;
-
-const ELEMENTS: Record<string, [IconName, string]> = {
-  火焰: ["fire", "#f08a3c"], 寒冷: ["cold", "#8fd0ef"], 闪电: ["bolt", "#7fb2ff"], 雷鸣: ["bolt", "#c3a2f0"], 强酸: ["drop", "#a9cf4c"], 毒素: ["drop", "#6fbf6a"],
-  黯蚀: ["skull", "#7fc39a"], 光耀: ["sun", "#f5d76a"], 心灵: ["star", "#e58bc6"], 力场: ["star", "#e06a78"],
-};
-
-export function actionIcon(a: Action): [IconName, string] {
-  if (a.flag) return ({ dash: ["dash", "#d6b06a"], dodge: ["shield", "#d6b06a"], disengage: ["leave", "#d6b06a"], hide: ["hide", "#d6b06a"] } as Record<string, [IconName, string]>)[a.flag];
-  if (a.kind === "heal") return a.stock ? ["flask", "#e46a5c"] : ["heart", "#7fc97a"];
-  if (a.group === "weapon" && a.kind === "attack") return [a.reach ? "sword" : "bow", "#e4dccb"];
-  const element = ELEMENTS[a.damage?.[0]?.type ?? ""];
-  return element ?? (a.group === "spell" ? ["star", "#a99be8"] : a.kind === "note" ? ["book", "#a8977d"] : ["target", "#d6b06a"]);
-}
-export function itemIcon(name: string): IconName {
-  return /药|potion|瓶|油/i.test(name) ? "flask" : /弓|弩|箭|矢|bow/i.test(name) ? "bow" : /剑|斧|锤|匕|矛|戟|枪|杖|棍|sword|axe|dagger|staff/i.test(name) ? "sword" : /盾|甲|shield|armor/i.test(name) ? "shield" : /书|卷|典|book|scroll/i.test(name) ? "book" : "box";
-}
+export const Glyph = ({ name, color }: { name: string; color?: string }) => <svg class="g" viewBox="0 0 512 512" aria-hidden="true" style={color ? { color } : undefined} dangerouslySetInnerHTML={{ __html: (glyphs as Record<string, string>)[name] ?? "" }} />;

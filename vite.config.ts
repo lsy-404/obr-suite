@@ -151,6 +151,7 @@ export default defineConfig(({ command }) => ({
         "battle-rules": resolve(__dirname, "battle-rules.html"),
         "battle-damage": resolve(__dirname, "battle-damage.html"),
         "battle-ask": resolve(__dirname, "battle-ask.html"),
+        "battle-tip": resolve(__dirname, "battle-tip.html"),
         glossary: resolve(__dirname, "glossary.html"),
         account: resolve(__dirname, "account.html"),
         "boss-bar": resolve(__dirname, "boss-bar.html"),

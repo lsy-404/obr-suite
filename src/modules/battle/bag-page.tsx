@@ -1,43 +1,27 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { BC_ACCOUNT_CHANGED, cloudJson, cloudSession, roomPath, ROOM_KEY } from "../../cloud";
+import { BC_ACCOUNT_CHANGED, cloudSession } from "../../cloud";
 import { bindPanelDrag } from "../../utils/panelDrag";
 import { PANEL_IDS } from "../../utils/panelLayout";
-import { initial, inventoryDocuments, inventoryProjection, type InventoryDefinition } from "../../workbench/inventory";
-import { stockWeight, type Container, type InventoryAuthority, type Stock } from "../../workbench/inventory-model";
+import { initial } from "../../workbench/inventory";
+import { stockWeight, type Container, type Stock } from "../../workbench/inventory-model";
 import { openAccount } from "../account";
-import { cardWrite } from "../characterCards/card-write";
 import { itemAction } from "./actions";
+import { BAG_CHANGED, bagCommand, bagsLinked, bagsOf, openBags, ownBag, publicBag } from "./bags";
 import { Rich, Term } from "../glossary/term";
-import { Icon, itemIcon } from "./icons";
+import { itemGlyph } from "./glyph-map";
+import { Glyph, Icon } from "./icons";
 import { send, useBarState, useReady, useUnit } from "./page";
-import { cardRoom, loadCard } from "./unit";
-import { BC_AIM } from "./types";
+import "./bar.css";
 
-const CHANGED = "com.obr-suite/battle/bag-changed", CARD_UPDATED = "com.obr-suite/cc-card-updated";
 const COINS: Record<string, [string, string]> = { pp: ["铂", "#dfe6ee"], gp: ["金", "#e2b647"], ep: ["琥珀金", "#c9c48e"], sp: ["银", "#b9bec6"], cp: ["铜", "#b8733f"] };
-
-/** Sheets imported from a spreadsheet keep carried items in several lists. */
-function flat(card: any): any {
-  const inv = card?.inventory ?? {};
-  if (card?.dnd_card_web || inv.items?.length) return card;
-  const rows = [...inv.wondrous_items ?? [], ...inv.consumables ?? [], ...(inv.containers ?? []).flatMap((c: any) => c.items ?? [])].filter((r: any) => r?.name);
-  return { ...card, inventory: { ...inv, items: rows.map((r: any) => ({ name: r.name, description: r.description ?? undefined, weight: Number(r.weight) || 0, quantity: Number.isSafeInteger(r.quantity) && r.quantity > 0 ? r.quantity : 1 })) } };
-}
 
 function Bag() {
   const state = useBarState(), shown = useUnit(state?.unitId ?? null), unit = shown?.unit;
   const [who, setWho] = useState<{ gm: boolean } | null>(null), [linked, setLinked] = useState(false), [boxes, setBoxes] = useState<Record<string, Container>>({}), [pick, setPick] = useState<{ box: string; id: string } | null>(null);
   const [count, setCount] = useState(1), [error, setError] = useState(""), [busy, setBusy] = useState(false), [over, setOver] = useState(""), head = useRef<HTMLElement>(null);
-  const publicId = `public:${OBR.room.id}`, ownId = unit?.cardId ? `card:${unit.cardId}` : null;
-  const docs = useMemo(() => inventoryDocuments({
-    send: async ({ sharedDocument: d }: any) => cloudJson(`${roomPath()}/documents/${d.key}`, d.operation === "read" ? {} : { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expected: d.expected, data: d.data }) }),
-  } as any, OBR.room.id), []);
-  const defs: InventoryDefinition[] = [
-    ...(ownId && unit?.card ? [{ id: ownId, name: unit.name, kind: "card" as const, write: true, document: flat(unit.card) }] : []),
-    { id: publicId, name: "公共仓库", kind: "public", write: true },
-  ];
+  const publicId = publicBag(), docs = useMemo(openBags, []), defs = bagsOf(unit), ownId = ownBag(unit)?.id ?? null;
 
   const refresh = async (force = false) => {
     if (!linked) return setBoxes(Object.fromEntries(defs.map(d => [d.id, initial(d)])));
@@ -47,7 +31,7 @@ function Bag() {
   };
   useEffect(() => bindPanelDrag(head.current!, PANEL_IDS.battleBag), []);
   useEffect(() => {
-    const check = async () => setLinked(!!cloudSession() && typeof (await OBR.room.getMetadata())[ROOM_KEY] === "string");
+    const check = async () => setLinked(await bagsLinked());
     void OBR.player.getRole().then(r => setWho({ gm: r === "GM" }));
     void check();
     const offs = [OBR.broadcast.onMessage(BC_ACCOUNT_CHANGED, () => void check()), OBR.room.onMetadataChange(() => void check())];
@@ -58,33 +42,16 @@ function Bag() {
 
   const command = async (message: any) => {
     setBusy(true);
-    const authority: InventoryAuthority = { gm: !!who?.gm, read: new Set(defs.map(d => d.id)), write: new Set(ownId ? [ownId] : []), give: new Set(defs.map(d => d.id)) };
     try {
-      const { ledger, touched } = await docs.command({ operationId: crypto.randomUUID(), expected: Object.fromEntries(Object.values(boxes).map(b => [b.id, b.revision])), ...message }, authority) as { ledger: any; touched: string[] };
-      for (const id of touched.filter(id => id.startsWith("card:"))) {
-        const card = id.slice(5), doc = inventoryProjection(await loadCard(card, true), ledger.containers[id]);
-        const response = await cardWrite(`/api/character/${encodeURIComponent(cardRoom())}/${encodeURIComponent(card)}/data`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(doc) });
-        if (!response.ok) throw new Error("物品已移动，角色卡没有同步");
-        await OBR.broadcast.sendMessage(CARD_UPDATED, { cardId: card }, { destination: "ALL" });
-      }
-      await OBR.broadcast.sendMessage(CHANGED, {}, { destination: "REMOTE" });
+      await bagCommand(docs, defs, boxes, !!who?.gm, message);
       await refresh(true);
       setPick(null);
     } catch (e) { await refresh(true); setError((e as Error).message); }
     finally { setBusy(false); }
   };
-  const latest = useRef({ refresh, command, boxes });
-  latest.current = { refresh, command, boxes };
-  useEffect(() => {
-    const offs = [
-      OBR.broadcast.onMessage(CHANGED, () => void latest.current.refresh(true)),
-      OBR.broadcast.onMessage(BC_AIM, e => {
-        const id = (e.data as any)?.used, box = Object.values(latest.current.boxes).find(b => b.items.some(i => i.id === id)), row = box?.items.find(i => i.id === id);
-        if (box && row) void latest.current.command({ action: "update", container: box.id, id, patch: { quantity: row.quantity - 1 } });
-      }),
-    ];
-    return () => offs.forEach(off => off());
-  }, []);
+  const latest = useRef(refresh);
+  latest.current = refresh;
+  useEffect(() => OBR.broadcast.onMessage(BAG_CHANGED, () => void latest.current(true)), []);
 
   const move = (from: string, to: string, row: Stock, quantity: number) => { if (from !== to) void command({ action: "transfer", from, to, rows: [{ id: row.id, quantity, newId: crypto.randomUUID() }] }); };
   const picked = pick && boxes[pick.box]?.items.find(i => i.id === pick.id), other = pick && defs.find(d => d.id !== pick.box), usable = picked && itemAction(picked);
@@ -105,7 +72,7 @@ function Bag() {
           <div class="coins">{items.filter(i => i.kind === "currency" && i.quantity > 0).map(i => <button key={i.id} style={{ "--c": COINS[i.coin!]?.[1] } as any} onClick={() => { setPick({ box: d.id, id: i.id }); setCount(i.quantity); }}>{i.quantity} {COINS[i.coin!]?.[0]}</button>)}</div>
           <div class="grid scroll">{items.filter(i => i.kind !== "currency").map(i => <button key={i.id} draggable={linked} title={i.name} class={`cell${pick?.id === i.id && pick.box === d.id ? " on" : ""}${i.equipped ? " worn" : ""}`}
             onDragStart={e => e.dataTransfer!.setData("text/plain", JSON.stringify({ box: d.id, id: i.id }))} onClick={() => { setPick({ box: d.id, id: i.id }); setCount(1); }}>
-            <Icon name={itemIcon(i.name)} /><span>{i.name}</span>{i.quantity > 1 && <b>{i.quantity}</b>}</button>)}</div>
+            <Glyph name={itemGlyph(i.name)} color="#e6c88c" /><span>{i.name}</span>{i.quantity > 1 && <b>{i.quantity}</b>}</button>)}</div>
         </section>;
       })}
     </div>

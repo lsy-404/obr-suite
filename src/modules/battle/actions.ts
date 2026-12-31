@@ -76,7 +76,7 @@ function spells(card: any): Action[] {
     const desc = String(spell.description ?? ""), meta = spell.meta ?? {}, rank = Number(spell.level) || 0;
     const reachText = String(meta.range ?? ""), touch = /触碰|触及|touch/i.test(reachText), self = /自身|self/i.test(reachText);
     const base: Action = {
-      id: `spell:${i}`, name, group: "spell", cost: cost(meta.casting_time), kind: "note", desc, level: rank,
+      id: `spell:${i}`, name, group: "spell", cost: cost(meta.casting_time), kind: "note", desc, level: rank, ...(meta.school && { school: String(meta.school) }), ...(meta.english && { english: String(meta.english) }),
       ...(rank && upcast(desc) && { upcast: upcast(desc) }), ...(meta.concentration && { concentration: true }), ...(touch && { reach: 5 }), ...(!touch && !self && { range: number(reachText) }),
     };
     const attack = /(近战|远程)(?:法术)?攻击|(melee|ranged) spell attack/i.exec(desc), save = saveIn(desc), shape = area(`${reachText} ${desc}`);
@@ -96,10 +96,11 @@ function spells(card: any): Action[] {
   });
 }
 
+const featureCost = (text: string): Cost => /附赠动作|bonus action/i.test(text) ? "bonus" : /(?:以|用|使用|作为)(?:一个|一次|你的)?反应|use your reaction/i.test(text) ? "reaction" : /(?:以|用|使用|作为|执行)(?:一个|一次|你的)?(?:魔法)?动作|as an action/i.test(text) ? "action" : "free";
 function features(card: any): Action[] {
   const f = card?.features ?? {};
   return [...list(f.class_features), ...list(f.race_features), ...list(f.feats), ...list(f.fighting_style_feats), ...list(f.special_abilities)]
-    .flatMap((row, i): Action[] => row?.name ? [{ id: `feature:${i}`, name: String(row.name), group: "feature", cost: /附赠动作|bonus action/i.test(row.description ?? "") ? "bonus" : "free", kind: "note", desc: String(row.description ?? row.desc ?? "") }] : []);
+    .flatMap((row, i): Action[] => row?.name ? [{ id: `feature:${i}`, name: String(row.name), group: "feature", cost: featureCost(String(row.description ?? row.desc ?? "")), kind: "note", desc: String(row.description ?? row.desc ?? "") }] : []);
 }
 
 export const cardActions = (card: any): Action[] => [...weapons(card), ...spells(card), ...features(card)];
@@ -166,9 +167,11 @@ export function attacksPerAction(card: any, raw: any): number {
   return multi ? COUNTS[/([一两二三四五])次|\b(two|three|four|five)\b/i.exec(flatten(multi.entries))?.slice(1).find(Boolean)?.toLowerCase() ?? ""] ?? 2 : 1;
 }
 
-/** Potions and other carried items that restore hit points when used. */
+/** Potions and other carried items that are used up. */
 export function itemAction(row: { id: string; name: string; entry?: any }): Action | null {
   const desc = stripTagsToText(flatten(row.entry?.entries)), heal = /(?:恢复|回复|regains?)[^。.]{0,24}?(\d+d\d+(?:\s*[+-]\s*\d+)?)/i.exec(desc)?.[1]
     ?? (/治疗药水|potion of healing/i.test(row.name) ? "2d4+2" : undefined);
-  return heal ? { id: `item:${row.id}`, name: row.name, group: "common", cost: "bonus", kind: "heal", reach: 5, heal: cleanDice(heal), desc, stock: row.id } : null;
+  const base = { id: `item:${row.id}`, name: row.name, group: "item", desc, stock: row.id } as const;
+  if (heal) return { ...base, cost: "bonus", kind: "heal", reach: 5, heal: cleanDice(heal) };
+  return /药|卷轴|油|圣水|毒|强酸|炼金|铁蒺藜|滚珠|炸弹|火把|口粮|香|potion|scroll|oil|vial|flask|torch|caltrops|ball bearings|rations/i.test(row.name) ? { ...base, cost: "action", kind: "note" } : null;
 }
