@@ -109,6 +109,8 @@ export default defineConfig(({ command }) => ({
         "cc-qq": resolve(__dirname, "cc-qq.html"),
         "cc-info": resolve(__dirname, "cc-info.html"),
         "cc-bind": resolve(__dirname, "cc-bind.html"),
+        "cc-import": resolve(__dirname, "cc-import.html"),
+        "cc-editor": resolve(__dirname, "cc-editor.html"),
         "cc-fullscreen": resolve(__dirname, "cc-fullscreen.html"),
         "dice-effect": resolve(__dirname, "dice-effect.html"),
         "dice-panel": resolve(__dirname, "dice-panel.html"),

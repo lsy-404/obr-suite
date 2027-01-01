@@ -2,12 +2,14 @@ import {locateSceneItem} from '../../workbench/locate';
 import {cloudFeaturesEnabled} from '../../cloud-availability';
 import {nativeCardOwners,canReadNativeCard} from "./native-owner";
 import OBR, {type Item} from "@owlbear-rodeo/sdk";
-import { ICONS } from "../../icons";
 import { applyI18nDom, t } from "../../i18n";
 import { getLocalLang, onLangChange } from "../../state";
 import { assetUrl } from "../../asset-base";
-import { reconcileUploadedCardShieldState } from "./xlsx-shield-state";
+import { openEditor } from "./builder";
+import { downloadXlsx } from "./excel";
+import { openImporter } from "./importer";
 import { CLOUD_ORIGIN } from "../../cloud";
+import { readJson } from "../../session";
 import { cardWrite } from "./card-write";
 
 let lang = getLocalLang();
@@ -132,11 +134,10 @@ interface PanelWrite {
   room: string;
   player: string;
   gm: boolean;
-  cardId?: string;
-  kind: "upload" | "refresh" | "delete" | "visibility" | "group";
+  cardId: string;
+  kind: "delete" | "visibility" | "group";
   controller: AbortController;
   metadataDispatched: boolean;
-  uploading: boolean;
 }
 const panelWrites = new Set<PanelWrite>();
 let metadataWriteQueue: Promise<unknown> = Promise.resolve();
@@ -154,7 +155,6 @@ const resourceIframes = new Map<string, HTMLIFrameElement>();
 const viewer = document.getElementById("viewer") as HTMLDivElement;
 const listEl = document.getElementById("list") as HTMLDivElement;
 const errEl = document.getElementById("error") as HTMLDivElement;
-const statusEl = document.getElementById("status") as HTMLDivElement;
 const resCol = document.getElementById("resCol") as HTMLElement;
 const emptyText = document.getElementById("emptyText") as HTMLDivElement;
 // miniBtn removed in v1.1 — the cluster's "角色卡界面" button is the
@@ -253,22 +253,6 @@ function showError(msg: string) {
   errEl.style.display = msg ? "block" : "none";
 }
 
-function escapeHtml(s: string): string {
-  return s
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
-function showStatus(msg: string) {
-  // Switched from textContent to innerHTML so SVG icons inside status
-  // messages render. Callers must HTML-escape any untrusted text first.
-  statusEl.innerHTML = msg;
-  statusEl.style.display = msg ? "block" : "none";
-  if (msg) setTimeout(() => { statusEl.style.display = "none"; }, 3000);
-}
-
 function minimize() {
   if (!panelAlive || panelClosing) return;
   panelClosing = true;
@@ -305,9 +289,9 @@ function assertWriteCurrent(op: PanelWrite, list = cards): void {
   if (!writeIsCurrent(op, list)) throw new DOMException(tt("ccPanelWriteCancelled"), "AbortError");
 }
 
-function beginPanelWrite(kind: PanelWrite["kind"], cardId?: string): PanelWrite | undefined {
+function beginPanelWrite(kind: PanelWrite["kind"], cardId: string): PanelWrite | undefined {
   const op: PanelWrite = { epoch: sceneEpoch, room: roomId, player: myPlayerId,
-    gm: isGM, cardId, kind, controller: new AbortController(), metadataDispatched: false, uploading: false };
+    gm: isGM, cardId, kind, controller: new AbortController(), metadataDispatched: false };
   if (!writeIsCurrent(op)) {
     if (panelAlive) showError(tt("ccPanelWriteUnavailable"));
     return;
@@ -315,7 +299,7 @@ function beginPanelWrite(kind: PanelWrite["kind"], cardId?: string): PanelWrite 
   // A file picker is part of the operation. Do not open another picker or
   // start a conflicting refresh/delete for that same card while it is pending.
   if ([...panelWrites].some(p => !p.controller.signal.aborted &&
-      (cardId ? p.cardId === cardId : p.kind === "upload"))) return;
+      p.cardId === cardId)) return;
   panelWrites.add(op);
   render();
   return op;
@@ -374,30 +358,6 @@ async function serviceError(response: Response): Promise<Error> {
   return new Error(text || `HTTP ${response.status}`);
 }
 
-/** Upload/refresh failure: localized headline + the actionable hint that
- *  used to be dead code, then the service's message as detail. Rendered
- *  with pre-line whitespace so the lines stay separate. */
-function showSheetError(op: PanelWrite, error: unknown, key: Parameters<typeof t>[1]): void {
-  if (!writeIsCurrent(op)) return;
-  showError(`${tt(key)}: ${describeServiceError(error)}\n${tt("ccPanelUploadHint")}`);
-}
-
-/** Result of a bulk upload. Every file is attempted, so the user gets the
- *  count plus which file failed and why instead of only the first error. */
-function showBatchResult(op: PanelWrite, succeeded: number, failures: { name: string; reason: string }[]): void {
-  if (!writeIsCurrent(op)) return;
-  if (failures.length === 0) {
-    showError("");
-    return;
-  }
-  const head = tt("ccPanelUploadResult")
-    .replace("{ok}", String(succeeded))
-    .replace("{fail}", String(failures.length));
-  const lines = failures.map((f) => `\n- ${f.name}: ${f.reason}`);
-  const title = succeeded > 0 ? head : `${tt("ccPanelUploadFailed")}: ${head}`;
-  showError(`${title}${lines.join("")}\n${tt("ccPanelUploadHint")}`);
-}
-
 function cardList(meta: Record<string, unknown>): CardEntry[] {
   const list = meta[SCENE_META_KEY];
   return Array.isArray(list) ? list.filter((card): card is CardEntry =>
@@ -433,18 +393,6 @@ function mutateCardsInScene(op: PanelWrite, transform: (list: CardEntry[]) => Ca
   const result = metadataWriteQueue.then(run);
   metadataWriteQueue = result.catch(() => {});
   return result;
-}
-
-function broadcastCardUpdate(op: PanelWrite, card: CardEntry): void {
-  if (!writeIsCurrent(op)) return;
-  // The service entry URL can end in index.html. Derive the canonical data
-  // address instead of concatenating onto that URL; full-sheet listeners
-  // deliberately reject relative or unrelated data URLs.
-  const payload = { cardId: card.id, roomId: op.room,
-    url: `${CLOUD_ORIGIN}/characters/${encodeURIComponent(op.room)}/${encodeURIComponent(card.id)}/data.json` };
-  for (const destination of ["LOCAL", "REMOTE"] as const) {
-    void OBR.broadcast.sendMessage(BC_CARD_UPDATED, payload, { destination }).catch(() => {});
-  }
 }
 
 function applyCardSnapshot(meta: Record<string, unknown>): void {
@@ -535,216 +483,7 @@ function changeSceneReadiness(ready: boolean, initial = false): void {
   if (ready) void refreshFromScene();
 }
 
-async function acceptUploadedCard(op: PanelWrite, entry: CardEntry): Promise<void> {
-  assertWriteCurrent(op);
-  // render_warning is server-side information for this session only — the
-  // static index.html failed to render but data.json is good. Never store
-  // it in scene metadata.
-  const { render_warning: warning, ...stored } = entry;
-  await mutateCardsInScene(op, list => [stored, ...list.filter(c => c.id !== stored.id)]);
-  assertWriteCurrent(op);
-  // Another client may have removed or restricted the entry before our ACK.
-  const installed = cards.find(c => c.id === stored.id);
-  if (!installed || !canSeeCard(installed, isGM, myPlayerId)) return;
-  broadcastCardUpdate(op, installed);
-  current = { type: "card", id: installed.id };
-  showStatus(`${ICONS.check} ${tt("ccPanelUploaded")}: ${escapeHtml(installed.name)}`
-    + (warning ? ` · ${ICONS.warning} ${tt("ccPanelRenderWarn")}` : ""));
-  render();
-}
-
-async function uploadJsonAsCard(parsed: unknown, op: PanelWrite): Promise<void> {
-  assertWriteCurrent(op);
-  showError("");
-  op.uploading = true;
-  render();
-  const normalized = await normalizeUpload(parsed);
-  assertWriteCurrent(op);
-  const u = encodeURIComponent(playerName);
-  const response = await cardWrite(`${API_BASE}/create-from-json?room=${op.room}&uploader=${u}`, {
-    method: "POST", signal: op.controller.signal,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ data: normalized }),
-  });
-  assertWriteCurrent(op);
-  if (!response.ok) throw await serviceError(response);
-  const entry = await response.json() as CardEntry;
-  await acceptUploadedCard(op, entry);
-}
-
-async function reconcileCardShield(op: PanelWrite, entry: CardEntry, file: File): Promise<void> {
-  assertWriteCurrent(op);
-  try {
-    await reconcileUploadedCardShieldState({ apiBase: API_BASE, roomId: op.room,
-      cardId: entry.id, xlsx: file, signal: op.controller.signal,
-      isCurrent: () => writeIsCurrent(op) });
-  } catch (error) {
-    assertWriteCurrent(op);
-    console.warn("[cc-panel] shield equipped reconciliation failed", error);
-  }
-  assertWriteCurrent(op);
-}
-
 // Temporary legacy compatibility: retain validated JSON and restore XLSX uploads.
-function isSupportedSheet(name: string): boolean { return /\.(json|xlsx)$/i.test(name); }
-async function normalizeUpload(value: unknown): Promise<unknown> {
-  const moduleUrl = assetUrl("card-viewer/bridge.js");
-  const bridge = await import(/* @vite-ignore */ moduleUrl);
-  return bridge.normalizeLegacyUpload(value);
-}
-async function uploadFile(file: File, op: PanelWrite): Promise<void> {
-  assertWriteCurrent(op);
-  if (!isSupportedSheet(file.name)) throw new Error(tt("ccPanelOnlySheet"));
-  if (/\.xlsx$/i.test(file.name)) {
-    showError(""); op.uploading = true; render();
-    const body = new FormData(); body.append("file", file);
-    const response = await cardWrite(`${API_BASE}/upload?room=${encodeURIComponent(op.room)}&uploader=${encodeURIComponent(playerName)}`, {
-      method: "POST", body, signal: op.controller.signal,
-    });
-    assertWriteCurrent(op);
-    if (!response.ok) throw await serviceError(response);
-    const entry = await response.json() as CardEntry;
-    await reconcileCardShield(op, entry, file);
-    await acceptUploadedCard(op, entry);
-    return;
-  }
-  const value = JSON.parse(await file.text());
-  assertWriteCurrent(op);
-  await uploadJsonAsCard(value, op);
-}
-
-// Open a native file picker dialog. Returns the chosen File or null
-// if the user cancelled. We DON'T use `showOpenFilePicker()` here —
-// the File System Access API is blocked in cross-origin iframes
-// (which is exactly what OBR plugin frames are), so an attempt
-// throws SecurityError. Plain `<input type=file>` works everywhere.
-function pickSheetFile(): Promise<File | null> {
-  return new Promise((resolve) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".json,.xlsx";
-    input.onchange = () => resolve(input.files?.[0] ?? null);
-    // 'cancel' fires on modern Chromium when the user closes the
-    // picker without choosing. On older browsers we fall back to
-    // never resolving — the input is GC'd when the user picks again
-    // anyway. Either way, no leak.
-    input.addEventListener("cancel", () => resolve(null));
-    input.click();
-  });
-}
-
-// 2026-05-10: multi-file picker for bulk upload. Same SecurityError
-// caveat as above (no FSA in iframes), so it's just a plain
-// `<input type=file multiple>`.
-function pickSheetFiles(): Promise<File[]> {
-  return new Promise((resolve) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".json,.xlsx";
-    input.multiple = true;
-    input.onchange = () => {
-      const out = input.files ? Array.from(input.files) : [];
-      resolve(out);
-    };
-    input.addEventListener("cancel", () => resolve([]));
-    input.click();
-  });
-}
-
-// "Link a local character file" entry point. With FSA blocked, this just opens
-// a regular file picker; the resulting card behaves identically to a
-// drag-drop upload. The refresh button on each row uses the same
-// picker on subsequent clicks so the user can re-pick the freshly
-// edited JSON/XLSX without deleting + re-uploading the card.
-//
-// 2026-05-10: now multi-select capable — picking N files uploads each
-// one sequentially, creating N new cards. UI stays responsive because
-// each uploadFile() is awaited (the side-panel busy spinner stays up
-// for the whole batch).
-async function linkLocalFile(): Promise<void> {
-  const op = beginPanelWrite("upload");
-  if (!op) return;
-  try {
-    const files = await pickSheetFiles();
-    assertWriteCurrent(op);
-    await uploadFilesBatch(files, op);
-  } catch (error) { showSheetError(op, error, "ccPanelUploadFailed"); }
-  finally { finishPanelWrite(op); }
-}
-
-// The entire batch belongs to its initiating scene, including the picker.
-// One bad file no longer discards the rest of the batch: every file is
-// attempted and the per-file outcome is reported. A scene change still
-// stops the batch immediately — a later file must not silently start in a
-// new scene.
-async function uploadFilesBatch(files: File[], op: PanelWrite): Promise<void> {
-  const failures: { name: string; reason: string }[] = [];
-  let succeeded = 0;
-  for (const file of files) {
-    if (!writeIsCurrent(op)) break;
-    if (!isSupportedSheet(file.name)) {
-      failures.push({ name: file.name, reason: tt("ccPanelOnlySheet") });
-      continue;
-    }
-    try {
-      await uploadFile(file, op);
-      succeeded++;
-    } catch (error) {
-      if (!writeIsCurrent(op)) break;
-      failures.push({ name: file.name, reason: describeServiceError(error) });
-    }
-  }
-  showBatchResult(op, succeeded, failures);
-}
-
-async function refreshCardFromPicker(card: CardEntry): Promise<void> {
-  const op = beginPanelWrite("refresh", card.id);
-  if (!op) return;
-  try {
-    const file = await pickSheetFile();
-    assertWriteCurrent(op);
-    if (!file) return;
-    if (!isSupportedSheet(file.name)) throw new Error(tt("ccPanelOnlySheet"));
-    const xlsx = /\.xlsx$/i.test(file.name);
-    const normalized = xlsx ? undefined : await normalizeUpload(JSON.parse(await file.text()));
-    assertWriteCurrent(op);
-    // Refresh overwrites server content. Re-read the target after the native
-    // picker, before sending that request, even if its metadata event is late.
-    await readWriteCards(op);
-    assertWriteCurrent(op);
-    const form = new FormData(); if (xlsx) form.append("file", file);
-    const response = xlsx ? await cardWrite(
-      `${API_BASE}/refresh?room=${encodeURIComponent(op.room)}&card=${encodeURIComponent(card.id)}`,
-      { method: "POST", body: form, signal: op.controller.signal },
-    ) : await cardWrite(
-      `${API_BASE}/${encodeURIComponent(op.room)}/${encodeURIComponent(card.id)}/data`,
-      { method: "PUT", body: JSON.stringify(normalized), headers: {"Content-Type":"application/json"}, signal: op.controller.signal },
-    );
-    assertWriteCurrent(op);
-    if (!response.ok) throw await serviceError(response);
-    const updated = await response.json() as CardEntry;
-    assertWriteCurrent(op);
-    if (updated.id !== card.id) throw new Error(tt("ccPanelWriteFailed"));
-    if (xlsx) await reconcileCardShield(op, updated, file);
-    await mutateCardsInScene(op, list => list.map(c => c.id === card.id ? {
-      ...c, name: updated.name || (normalized as any)?.identity?.character_name || c.name, url: updated.url || c.url,
-      uploader: updated.uploader || c.uploader, uploaded_at: updated.uploaded_at || c.uploaded_at,
-      // Visibility, owners and the folder belong to current scene
-      // metadata, not to the service response.
-    } : c));
-    assertWriteCurrent(op);
-    const installed = cards.find(c => c.id === card.id);
-    if (!installed) return;
-    const iframe = cardIframes.get(card.id);
-    if (iframe) iframe.src = buildCardIframeSrc(installed, true);
-    broadcastCardUpdate(op, installed);
-    showStatus(`${ICONS.check} ${tt("ccPanelRefreshed")}: ${escapeHtml(installed.name)}`
-      + (updated.render_warning ? ` · ${ICONS.warning} ${tt("ccPanelRenderWarn")}` : ""));
-    render();
-  } catch (error) { showSheetError(op, error, "ccPanelRefreshFailed"); }
-  finally { finishPanelWrite(op); }
-}
-
 async function deleteCard(id: string) {
   const op = beginPanelWrite("delete", id);
   if (!op) return;
@@ -941,12 +680,7 @@ function render() {
   notifyCardLocations();
   const activeWrites = [...panelWrites].filter(op => !op.controller.signal.aborted);
   const canWrite = !panelClosing && profileReady && metadataLoaded && sceneReady === true;
-  const uploading = activeWrites.some(op => op.kind === "upload");
-  document.getElementById("side")?.classList.toggle("busy", activeWrites.some(op => op.uploading));
-  for (const id of ["btnLinkLocal", "btnPasteJson"]) {
-    const button = document.getElementById(id) as HTMLButtonElement | null;
-    if (button) button.disabled = !canWrite || uploading;
-  }
+  (document.getElementById("btnImport") as HTMLButtonElement).disabled = !canWrite;
   // Sidebar list — filter by visibility per requestor's role + id.
   // DM sees everything; players only see public + (owners they're in).
   const visibleCards = profileReady ? cards.filter((c) => canSeeCard(c, isGM, myPlayerId)) : [];
@@ -1047,20 +781,19 @@ function render() {
       });
       card.appendChild(groupBtn);
 
-      // ↻ refresh — every card row has one. Clicking opens a file
-      // picker so the user can re-pick the (possibly newly-saved)
-      // JSON; the server overwrites the existing card's data.
-      const refresh = document.createElement("button");
-      refresh.className = "card-refresh";
-      refresh.disabled = !canWrite || !canWriteCard(c, isGM, myPlayerId) || changing;
-      refresh.classList.toggle("spinning", activeWrites.some(op => op.kind === "refresh" && op.cardId === c.id));
-      refresh.textContent = "↻";
-      refresh.title = tt("ccPanelRefreshTitle");
-      refresh.addEventListener("click", async (e) => {
-        e.stopPropagation();
-        await refreshCardFromPicker(c);
-      });
-      card.appendChild(refresh);
+      const acts = document.createElement("div"), writable = canWrite && canWriteCard(c, isGM, myPlayerId) && !changing;
+      acts.className = "card-acts";
+      for (const [label, enabled, run] of [
+        [tt("ccPanelEdit"), writable, () => openEditor({ card: c.id })],
+        [tt("ccPanelUpdate"), writable, () => openImporter({ card: c.id })],
+        [tt("ccPanelExcel"), true, async () => downloadXlsx(await readJson(await fetch(`${CLOUD_ORIGIN}/characters/${encodeURIComponent(roomId)}/${encodeURIComponent(c.id)}/data.json`, { cache: "no-store" })))],
+      ] as const) {
+        const button = document.createElement("button");
+        button.textContent = label;
+        button.disabled = !enabled;
+        button.addEventListener("click", e => { e.stopPropagation(); run().catch(error => void OBR.notification.show(error.message, "ERROR")); });
+        acts.appendChild(button);
+      }
 
       const del = document.createElement("button");
       del.className = "card-del";
@@ -1075,6 +808,7 @@ function render() {
 
       card.appendChild(name);
       card.appendChild(sub);
+      card.appendChild(acts);
       card.appendChild(del);
       return card;
     };
@@ -1173,142 +907,6 @@ function timeAgo(isoZ: string): string {
   } catch { return ""; }
 }
 
-// The example opens a read-only preview. Pasted JSON uses the separate
-// creation dialog below and persists only after its explicit Create action.
-const PREVIEW_MODAL_ID = "com.obr-suite/cc-preview";
-async function openSamplePreview(): Promise<void> {
-  const file = lang === "en" ? "cc-example-card.en.json" : "cc-example-card.json";
-  const params=new URLSearchParams({legacyViewer:"1",intro:"0",lang,data_url:assetUrl(file)});
-  const url = `${assetUrl("card-viewer/index.html")}?${params}`;
-  try {
-    await OBR.modal.open({
-      id: PREVIEW_MODAL_ID,
-      url,
-      width: Math.min(1080, Math.floor(window.innerWidth * 0.92)),
-      height: Math.floor(window.innerHeight * 0.86),
-    });
-  } catch (e) {
-    console.warn("[cc-panel/preview] modal open failed", e);
-  }
-}
-
-function openPasteJsonPreview(): void {
-  const existing = document.getElementById("ccPasteOverlay");
-  if (existing) { existing.querySelector("textarea")?.focus(); return; }
-  const openedInScene = sceneEpoch;
-  const openedBy = myPlayerId;
-  const openedAsGM = isGM;
-  let pending: PanelWrite | undefined;
-  const overlay = document.createElement("div");
-  overlay.id = "ccPasteOverlay";
-  overlay.style.cssText =
-    "position:fixed;inset:0;z-index:9999;background:rgba(8,10,14,0.78);" +
-    "display:flex;align-items:center;justify-content:center;padding:20px";
-  const panel = document.createElement("div");
-  panel.style.cssText =
-    "background:#161922;border:1px solid rgba(255,255,255,0.15);border-radius:10px;" +
-    "padding:16px 18px;max-width:680px;width:100%;max-height:80vh;display:flex;" +
-    "flex-direction:column;gap:10px;color:#e6e8ee;font-family:inherit;font-size:13px";
-  const title = document.createElement("div");
-  title.style.cssText = "font-size:14px;font-weight:600;color:#fff";
-  title.textContent = tt("ccPasteJsonModalTitle");
-  const hint = document.createElement("div");
-  hint.style.cssText = "font-size:11.5px;color:#9aa0b3;line-height:1.55";
-  hint.textContent = tt("ccPasteJsonHint");
-  const ta = document.createElement("textarea");
-  ta.style.cssText =
-    "flex:1 1 auto;min-height:280px;padding:9px 11px;border-radius:7px;" +
-    "background:#0d1018;border:1px solid rgba(255,255,255,0.12);color:#e6e8ee;" +
-    "font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;resize:vertical";
-  ta.placeholder = '{ "format": "dnd-card-web", "version": 1, "character": { ... } }';
-  const errBox = document.createElement("div");
-  errBox.style.cssText = "font-size:12px;color:#e74c3c;min-height:18px;white-space:pre-line";
-  const btnRow = document.createElement("div");
-  btnRow.style.cssText = "display:flex;gap:8px;justify-content:flex-end";
-  const btnCancel = document.createElement("button");
-  btnCancel.type = "button";
-  btnCancel.textContent = tt("ccPasteJsonCancel");
-  btnCancel.style.cssText =
-    "padding:7px 14px;border-radius:6px;background:#262a38;color:#cfd3df;" +
-    "border:1px solid rgba(255,255,255,0.12);font-size:13px;cursor:pointer";
-  const btnApply = document.createElement("button");
-  btnApply.type = "button";
-  btnApply.textContent = tt("ccPasteJsonApply");
-  btnApply.style.cssText =
-    "padding:7px 14px;border-radius:6px;background:linear-gradient(180deg,#5dade2,#3b8fc5);" +
-    "color:#fff;border:none;font-size:13px;font-weight:600;cursor:pointer";
-  const close = () => {
-    pending?.controller.abort();
-    if (pending) finishPanelWrite(pending);
-    overlay.remove();
-    document.removeEventListener("keydown", onEsc);
-    window.removeEventListener("pagehide", close);
-    window.removeEventListener("beforeunload", close);
-  };
-  btnCancel.addEventListener("click", close);
-  overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
-  function onEsc(e: KeyboardEvent) {
-    if (e.key === "Escape" && document.body.contains(overlay)) {
-      e.preventDefault();
-      close();
-    }
-  }
-  document.addEventListener("keydown", onEsc);
-  window.addEventListener("pagehide", close);
-  window.addEventListener("beforeunload", close);
-  btnApply.addEventListener("click", async () => {
-    errBox.textContent = "";
-    if (openedInScene !== sceneEpoch || openedBy !== myPlayerId || openedAsGM !== isGM) {
-      errBox.textContent = tt("ccPanelWriteCancelled");
-      return;
-    }
-    const raw = ta.value.trim();
-    if (!raw) { errBox.textContent = tt("ccPasteJsonInvalid"); return; }
-    let parsed: any;
-    try { parsed = JSON.parse(raw); } catch (e: any) {
-      errBox.textContent = `${tt("ccPasteJsonInvalid")}: ${e?.message ?? e}`;
-      return;
-    }
-    if (!parsed || typeof parsed !== "object" ||
-        !("abilities" in parsed || "identity" in parsed || "character" in parsed || "schemaVersion" in parsed || "dnd_card_web" in parsed)) {
-      errBox.textContent = tt("ccPasteJsonInvalid");
-      return;
-    }
-    // 2026-05-26 — POST to /create-from-json (server endpoint added
-    // the same day). Mirrors the JSON upload flow: server allocates a
-    // cardId, writes data.json, broadcasts card-list refresh via
-    // scene-metadata write. The new card appears in the panel like
-    // any other card. Errors stay in errBox so the user can fix the
-    // payload without losing what they pasted.
-    btnApply.disabled = true;
-    btnApply.textContent = tt("ccPasteJsonApplying");
-    const op = beginPanelWrite("upload");
-    if (!op) {
-      btnApply.disabled = false;
-      btnApply.textContent = tt("ccPasteJsonApply");
-      return;
-    }
-    pending = op;
-    try {
-      await uploadJsonAsCard(parsed, op);
-      close();
-    } catch (e: any) {
-      if (panelAlive && overlay.isConnected) errBox.textContent = writeIsCurrent(op)
-        ? `${tt("ccPanelUploadFailed")}: ${describeServiceError(e)}\n${tt("ccPanelUploadHint")}` : tt("ccPanelWriteCancelled");
-    } finally {
-      finishPanelWrite(op);
-      pending = undefined;
-      btnApply.disabled = false;
-      btnApply.textContent = tt("ccPasteJsonApply");
-    }
-  });
-  btnRow.append(btnCancel, btnApply);
-  panel.append(title, hint, ta, errBox, btnRow);
-  overlay.append(panel);
-  document.body.append(overlay);
-  setTimeout(() => { ta.focus(); }, 50);
-}
-
 // --- setup ---
 panelSubscriptions.push(onLangChange((next) => {
   if (!panelAlive) return;
@@ -1322,7 +920,7 @@ OBR.onReady(() => {
   if(cloudFeaturesEnabled){
   const qqButton=document.createElement('button');qqButton.textContent='我的 QQ 卡库';
   qqButton.onclick=()=>void OBR.modal.open({id:'com.obr-suite/qq-card-library',url:assetUrl('cc-qq.html'),width:1280,height:850});
-  document.getElementById('btnPasteJson')?.parentElement?.append(qqButton);
+  document.getElementById('btnImport')?.parentElement?.append(qqButton);
   }
   if (!panelAlive) return;
   applyI18nDom(lang);
@@ -1387,11 +985,7 @@ OBR.onReady(() => {
     sideEl.classList.remove("drag-over");
     const files = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
     if (files.length === 0) return;
-    const op = beginPanelWrite("upload");
-    if (!op) return;
-    try { await uploadFilesBatch(files, op); }
-    catch (error) { showSheetError(op, error, "ccPanelUploadFailed"); }
-    finally { finishPanelWrite(op); }
+    await openImporter({ files });
   });
 
   document.addEventListener("dragover", (e) => { e.preventDefault(); });
@@ -1400,18 +994,7 @@ OBR.onReady(() => {
   // 📁 选择文件 button — alternate upload path for users who don't
   // want to drag. Shown on every browser (uses plain `<input type=file>`,
   // not the FSA picker which is blocked in cross-origin iframes).
-  const linkBtn = document.getElementById("btnLinkLocal") as HTMLButtonElement | null;
-  if (linkBtn) {
-    linkBtn.style.display = "";
-    linkBtn.addEventListener("click", () => { void linkLocalFile(); });
-  }
-  // 2026-05-26 — preview entry points (see openSamplePreview /
-  // openPasteJsonPreview above). The sample opens the bundled read-only viewer in an
-  // OBR modal with ?preview=…; nothing persists to the server.
-  const sampleBtn = document.getElementById("btnViewSample") as HTMLButtonElement | null;
-  sampleBtn?.addEventListener("click", () => { void openSamplePreview(); });
-  const pasteBtn = document.getElementById("btnPasteJson") as HTMLButtonElement | null;
-  pasteBtn?.addEventListener("click", () => { openPasteJsonPreview(); });
+  document.getElementById("btnImport")!.addEventListener("click", () => void openImporter());
 
   // Listen for refresh broadcasts from other clients. When the DM (or
   // any other player) refreshes a linked card, we just bump our own
@@ -1440,7 +1023,6 @@ OBR.onReady(() => {
   document.addEventListener("keydown", (e) => {
     if (!maximized) return;
     if (e.key === "Escape") {
-      if (document.getElementById("ccPasteOverlay")) return;
       e.preventDefault();
       minimize();
       return;
@@ -1514,5 +1096,3 @@ window.addEventListener("pagehide", stopPanelReads);
 window.addEventListener("beforeunload", stopPanelReads);
 
 // Readable migration guidance, without opening a file chooser or changing a card.
-document.getElementById('jsonMigrationHelp')?.addEventListener('click',()=>{(document.getElementById('jsonMigrationDialog') as HTMLDialogElement)?.showModal();});
-document.getElementById('closeMigrationHelp')?.addEventListener('click',()=>{(document.getElementById('jsonMigrationDialog') as HTMLDialogElement)?.close();});

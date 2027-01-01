@@ -10,5 +10,7 @@ if (process.env.DND_CARD_WEB_ROOT) run(join(root, 'tools/build-legacy-card-viewe
 
 rmSync(site, { recursive: true, force: true });
 cpSync(dist, join(site, 'suite'), { recursive: true });
+// Its offline shell would answer navigations with a redirected copy, which browsers reject
+rmSync(join(site, 'suite/card-viewer/sw.js'), { force: true });
 renameSync(join(site, 'suite/table.html'), join(site, 'index.html'));
 writeFileSync(join(site, '_headers'), "/*\n  Content-Security-Policy: frame-ancestors 'self'\n");

@@ -6,6 +6,7 @@ import OBR, { type Item } from "@owlbear-rodeo/sdk";
 import { getLocalLang } from "../../state";
 import { assetUrl } from "../../asset-base";
 import { CLOUD_ORIGIN } from "../../cloud";
+import { openImporter } from "./importer";
 import { onViewportResize } from "../../utils/viewportAnchor";
 import {
   PANEL_IDS,
@@ -80,7 +81,7 @@ const INIT_DEXMOD_META = "com.initiative-tracker/dexMod";
 const AUTO_INFO_KEY = "character-cards/auto-info";
 const TOGGLE_MSG = `${PLUGIN_ID}/auto-info-toggled`;
 const INFO_SHOW_MSG = `${PLUGIN_ID}/info-show`;
-const CTX_BIND = "com.obr-suite/cc-bind-menu";
+const CTX_BIND = "com.obr-suite/cc-bind-menu", CTX_IMPORT = "com.obr-suite/cc-import-menu";
 
 // 2026-05-14 — BC_CARD_UPDATED is broadcast by panel-page (xlsx
 // upload / refresh) and fullscreen-page (JSON import). When we
@@ -583,7 +584,13 @@ export async function setupCharacterCards(): Promise<void> {
         } catch (error) { if (alive()) console.warn("[character-cards] bind entry failed", error); }
       },
     });
-    if (!alive()) { await OBR.contextMenu.remove(CTX_BIND); return; }
+    const token = [{ key: "type", value: "IMAGE" }, { key: "layer", value: "CHARACTER" }], importIcon = { icon: ICON_URL, label: en ? "Import character card" : "导入角色卡" };
+    await OBR.contextMenu.create({
+      id: CTX_IMPORT,
+      icons: [{ ...importIcon, filter: { roles: ["GM"], every: token, max: 1 } }, { ...importIcon, filter: { roles: ["PLAYER"], every: [...token, { key: "createdUserId", value: ccMyId }], max: 1 } }],
+      onClick: context => { if (alive() && sceneReady) void openImporter({ itemId: context.items[0]?.id }); },
+    });
+    if (!alive()) { await OBR.contextMenu.remove(CTX_BIND); await OBR.contextMenu.remove(CTX_IMPORT); return; }
   } catch (error) { if (alive()) console.warn("[character-cards] entry registration failed", error); }
 
   const reanchor = () => {
@@ -609,7 +616,7 @@ export async function teardownCharacterCards(): Promise<void> {
   for (const off of unsubs.splice(0)) off();
   await Promise.all([closeMainPopover(), closeInfoPopover()]);
   try { await OBR.modal.close(BIND_MODAL_ID); } catch {}
-  try { await OBR.contextMenu.remove(CTX_BIND); } catch {}
+  for (const id of [CTX_BIND, CTX_IMPORT]) try { await OBR.contextMenu.remove(id); } catch {}
   try { await OBR.tool.remove(CC_TOOL_ID); } catch {}
   cards.clear(); observedItems.clear(); selectedIds = []; ccConnectionId = "";
 }

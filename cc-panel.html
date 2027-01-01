@@ -98,46 +98,21 @@ body{background:rgba(10,10,20,0.3);backdrop-filter:blur(3px);-webkit-backdrop-fi
   background:rgba(52,152,219,0.35);
   outline-color:#3498db;
 }
-.side.busy::after{
-  pointer-events:none;
-  content:"⏳ 上传中…";
-  position:absolute;inset:0;background:rgba(0,0,0,0.6);
-  display:flex;align-items:center;justify-content:center;
-  color:#fff;font-size:16px;font-weight:600;z-index:20;
-}
-html[lang="en"] .side.busy::after{content:"⏳ Uploading…"}
 
 .side-head{padding:12px 14px;border-bottom:1px solid rgba(255,255,255,0.08);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
 .side-head .title{font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px;flex:1;min-width:0}
 .side-head .head-actions{display:contents}
-#ccTplRow{display:flex;flex-wrap:wrap;gap:4px;grid-column:1 / -1;grid-row:2}
 .side-head .close{grid-column:2;grid-row:1}
-.side-head .icon-btn{background:transparent;border:1px solid rgba(255,255,255,0.1);color:#aaa;cursor:pointer;font-size:11px;padding:3px 8px;font-family:inherit;border-radius:4px;line-height:1.3;text-decoration:none;display:inline-block}
-.side-head .icon-btn:hover{background:rgba(255,255,255,0.08);color:#fff;border-color:rgba(255,255,255,0.25)}
-.side-head .icon-btn.off{color:#666;text-decoration:line-through;opacity:.7}
-.side-head .icon-btn.on{color:#5dade2;border-color:rgba(93,173,226,0.35)}
 .side-head .close{background:transparent;border:none;color:#aaa;cursor:pointer;font-size:18px;padding:2px 6px;font-family:inherit;border-radius:4px}
 .side-head .close:hover{background:rgba(255,255,255,0.08);color:#fff}
 
-.side-hint{padding:10px 14px;font-size:11px;color:#7aa;background:rgba(52,152,219,0.08);border-bottom:1px solid rgba(255,255,255,0.06);text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
-.link-local-btn{
-  background:rgba(46,204,113,0.12);border:1px solid rgba(46,204,113,0.40);
-  color:#7be0a0;cursor:pointer;font-family:inherit;font-size:11px;
-  padding:5px 10px;border-radius:4px;transition:background .12s, border-color .12s;
-}
-.link-local-btn:hover{background:rgba(46,204,113,0.22);border-color:rgba(46,204,113,0.65)}
-.side-hint-sub{font-size:10px;color:rgba(122,170,170,0.65);margin-top:2px}
-.card-refresh{
-  position:absolute;top:4px;right:24px;
-  background:transparent;border:none;color:#7be0a0;cursor:pointer;
-  width:18px;height:18px;font-size:14px;border-radius:3px;
-  font-family:inherit;padding:0;line-height:1;
-  opacity:0.55;transition:opacity .12s, background .12s;
-}
-.card:hover .card-refresh{opacity:1}
-.card-refresh:hover{background:rgba(46,204,113,0.22);opacity:1}
-.card-refresh.spinning{opacity:1;animation:cc-spin 0.8s linear infinite}
-@keyframes cc-spin { to { transform:rotate(360deg) } }
+.import-btn{margin:10px 12px 4px;min-height:36px;background:#d6b06a;color:#20150c;border:0;border-radius:6px;font:600 13px inherit;font-family:inherit;cursor:pointer}
+.import-btn:hover{filter:brightness(1.1)}
+.import-btn:disabled{opacity:.4;cursor:default}
+.card-acts{display:flex;gap:5px;margin-top:5px}
+.card-acts button{flex:1;min-height:24px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:4px;color:#cdd6e2;font:inherit;font-size:11px;cursor:pointer}
+.card-acts button:hover:not(:disabled){border-color:#d6b06a;color:#f0cf8c}
+.card-acts button:disabled{opacity:.35;cursor:default}
 
 .card-list{flex:1;min-height:0;overflow-y:auto;padding:6px 8px 10px}
 .card-list::-webkit-scrollbar{width:3px}
@@ -146,7 +121,7 @@ html[lang="en"] .side.busy::after{content:"⏳ Uploading…"}
 .card{padding:9px 10px;margin-bottom:3px;border-radius:6px;background:rgba(255,255,255,0.04);border:1px solid transparent;cursor:pointer;transition:all .15s;display:flex;flex-direction:column;gap:2px;position:relative}
 .card:hover{background:rgba(255,255,255,0.08)}
 .card.active{background:rgba(52,152,219,0.18);border-color:rgba(52,152,219,0.5)}
-.card-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:60px}
+.card-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:66px}
 .card-sub{font-size:10px;color:#888;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card-del{position:absolute;top:4px;right:4px;background:transparent;border:none;color:#666;cursor:pointer;width:18px;height:18px;font-size:13px;display:none;border-radius:3px;font-family:inherit;padding:0;line-height:1}
 .card:hover .card-del{display:block}
@@ -170,7 +145,7 @@ html[lang="en"] .side.busy::after{content:"⏳ Uploading…"}
 
 /* 📁 move-to-folder action. Same hidden-until-hover stack as ↻ / ×. */
 .card-group{
-  position:absolute;top:4px;right:60px;
+  position:absolute;top:4px;right:44px;
   background:transparent;border:none;color:#9fb0c8;cursor:pointer;
   width:18px;height:18px;font-size:11px;line-height:1;display:none;
   border-radius:3px;font-family:inherit;padding:0;opacity:0.55;
@@ -184,7 +159,7 @@ html[lang="en"] .side.busy::after{content:"⏳ Uploading…"}
    state — pinned visible for cards already in dm-only mode so the
    DM can re-public them with one click. */
 .card-vis{
-  position:absolute;top:4px;right:42px;
+  position:absolute;top:4px;right:24px;
   background:transparent;border:none;color:#888;cursor:pointer;
   width:18px;height:18px;font-size:11px;line-height:1;
   border-radius:3px;font-family:inherit;padding:0;
@@ -208,11 +183,9 @@ html[lang="en"] .side.busy::after{content:"⏳ Uploading…"}
 
 .empty-list{padding:30px 12px;text-align:center;color:#666;font-size:11px;line-height:1.6;white-space:pre-line}
 .err{padding:8px 12px;font-size:11px;color:#e74c3c;background:rgba(231,76,60,0.1);border-top:1px solid rgba(231,76,60,0.2)}
-.status{padding:6px 12px;font-size:10px;color:#5dade2;text-align:center}
 
 
-.side-head{flex-wrap:wrap;gap:8px}.head-actions{flex-wrap:wrap}.side-hint{display:block;text-align:left;padding:14px}.upload-heading{display:block;font-size:13px;color:#e3e9f2;margin-bottom:6px}.side-hint>span{display:block;line-height:1.5}.upload-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0}.upload-actions .link-local-btn{width:100%;margin:0;min-height:32px;white-space:nowrap}.upload-actions #btnViewSample{grid-column:1 / -1;grid-row:2;background:transparent;border-color:#627183;color:#bac9dc}.side-hint-sub{line-height:1.5;margin-top:9px}.migration-help{display:block;max-width:100%;text-align:left;color:#b8d1ec;background:none;border:0;text-decoration:underline;text-underline-offset:3px;font-size:11px;line-height:1.6;cursor:pointer}.migration-dialog{margin:auto;width:min(680px,calc(100vw - 24px));max-height:85vh;overflow:auto;padding:20px;background:#202638;color:#e1e5ee;border:1px solid #65758a;border-radius:6px;font-size:13px;line-height:1.8}.migration-dialog::backdrop{background:#0008}.migration-dialog header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.migration-dialog h2{font-size:18px;line-height:1.4}.migration-dialog h3{font-size:14px;margin-top:18px}.migration-dialog p{margin:10px 0}.migration-dialog header button{color:inherit;background:transparent;border:0;padding:2px 6px;font-size:22px;cursor:pointer}.migration-site{display:inline-block;padding:7px 14px;margin-top:10px;background:#304967;color:#fff;border:1px solid #7698bc;border-radius:4px}
-</style>
+.side-head{flex-wrap:wrap;gap:8px}.head-actions{flex-wrap:wrap}</style>
 </head>
 <body>
 <div class="mini-wrap"><button class="mini-btn" id="miniBtn" data-i18n-title="ccPanelMiniTitle" title="角色卡面板">📇</button></div>
@@ -221,7 +194,6 @@ html[lang="en"] .side.busy::after{content:"⏳ Uploading…"}
     <div class="empty-state" id="emptyState">
       <div class="big">📇</div>
       <div id="emptyText" data-i18n="ccPanelEmpty">从右侧选择一张角色卡</div>
-      <div style="font-size:11px;opacity:.7" data-i18n="ccPanelEmpty2">拖拽 JSON / XLSX 到右侧栏上传</div>
     </div>
   </div>
   <aside class="res-col" id="resCol" style="display:none"></aside>
@@ -229,49 +201,14 @@ html[lang="en"] .side.busy::after{content:"⏳ Uploading…"}
     <div class="side-head">
       <div class="title">📇 <span data-i18n="ccPanelTitle">角色卡</span></div>
       <div class="head-actions">
-        <a class="icon-btn" href="https://dnd.center/card/" target="_blank" rel="noopener">打开车卡网站</a>
         <button class="close" id="closeBtn" data-i18n-title="ccPanelClose" title="关闭 (Esc)">✕</button>
       </div>
     </div>
-    <div class="side-hint"><strong class="upload-heading">上传角色卡</strong>
-      <span data-i18n="ccPanelDragHint">拖拽 JSON / XLSX 到此处上传</span>
-      <div class="upload-actions"><button id="btnLinkLocal" class="link-local-btn" type="button"
-              data-i18n="ccPanelChooseFile"
-              data-i18n-title="ccPanelChooseFileTitle"
-              title="打开本地文件选择器上传 JSON / XLSX 角色卡">
-        📁 选择文件
-      </button>
-      <!-- The example is read-only. Pasted JSON creates a scene card after confirmation. -->
-      <button id="btnViewSample" class="link-local-btn" type="button"
-              data-i18n="ccPanelViewSample"
-              data-i18n-title="ccPanelViewSampleTitle"
-              title="打开一份内置的示例角色卡（只读）">
-        👁 查看示例
-      </button>
-      <button id="btnPasteJson" class="link-local-btn" type="button"
-              data-i18n="ccPanelPasteJson"
-              data-i18n-title="ccPanelPasteJsonTitle"
-              title="粘贴角色卡 JSON，确认后上传并添加到当前场景">
-        📋 粘贴 JSON
-      </button>
-      </div><button id="jsonMigrationHelp" class="migration-help" type="button">关于 JSON 与暂时恢复 Excel 导入的说明</button>
-      <div class="upload-actions"><a class="link-local-btn" href="DND5E人物卡_悲灵_弗人_枭熊适配版.xlsx" download data-i18n="ccPanelDownloadTpl2014" data-i18n-title="ccPanelDownloadTpl2014Title">2014 模板</a>
-        <a class="link-local-btn" href="DND5R人物卡_悲灵_弗人_枭熊适配版.xlsx" download data-i18n="ccPanelDownloadTpl2024" data-i18n-title="ccPanelDownloadTpl2024Title">2024 模板</a>
-        </div>
-      <div class="side-hint-sub" data-i18n="ccPanelRefreshHint">每张卡片旁的 ↻ 可重新选择 JSON / XLSX 覆盖更新</div>
-    </div>
-    <div id="status" class="status" style="display:none"></div>
+    <button id="btnImport" class="import-btn" type="button" data-i18n="ccPanelImport">导入角色卡</button>
     <div id="error" class="err" style="display:none"></div>
     <div class="card-list" id="list"></div>
   </aside>
 </div>
-<dialog id="jsonMigrationDialog" class="migration-dialog" aria-labelledby="migration-title"><header><h2 id="migration-title">关于 JSON 与暂时恢复 Excel 导入的说明</h2><button id="closeMigrationHelp" type="button" aria-label="关闭格式说明">×</button></header>
-<p>Excel 适合把表格摆在纸面上，但角色卡同时包含职业、特性、法术、装备和运行中的数值。依赖固定单元格与公式导入，每次调整表格布局、合并单元格或更新模板，都可能让插件读错位置，也让版本维护越来越困难。</p>
-<h3>今后为什么统一使用 JSON？</h3><p>JSON 把每一项角色资料按名称与结构保存，不依赖它显示在哪一格。网站与插件可以使用同一份完整备份，更容易保留条目来源、版本和子内容，也方便及时跟进新的规则与功能。</p>
-<p>JSON 是之后优先适配的角色数据格式。长期来看，结构化资料也为不同桌游规则、更多显示方式和平台之间的互通提供了基础；这些是后续发展方向，并不表示目前已经支持所有规则。</p>
-<h3>你不需要手写 JSON</h3><p>建议直接到车卡网站创建和编辑角色，完成后导出完整 JSON，再拖入这里、选择文件或粘贴上传。修改后重新导出，用角色旁的 ↻ 更新同一张卡。</p>
-<p>旧插件暂时恢复 XLSX 导入，可以选择文件、批量上传、拖拽上传，也可以用角色旁的 ↻ 覆盖更新。支持原有的 2014 / 2024 悲灵角色卡模板，不支持旧式 .xls 文件。JSON 导入继续保留，后续仍建议使用车卡网站；已有上传记录不会因此清除。</p>
-<a class="migration-site" href="https://dnd.center/card/" target="_blank" rel="noopener">前往车卡网站</a></dialog>
 <script type="module" src="/src/modules/characterCards/panel-page.ts"></script>
 </body>
 </html>

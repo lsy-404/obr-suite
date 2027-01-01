@@ -292,32 +292,9 @@ const TR: Dict = {
     zh: "这个场景还没有上传任何角色卡",
     en: "No character cards uploaded in this scene yet",
   },
-  ccBindUploadHint: {
-    zh: "先去右下角",
-    en: "Drop a JSON backup into the right rail of the",
-  },
-  ccBindUploadHint2: {
-    zh: "面板的右侧栏拖入 JSON / XLSX 角色卡",
-    en: "panel.",
-  },
 
   // === Character card panel ===
   ccPanelTitle: { zh: "角色卡", en: "Character Cards" },
-  ccPanelDownloadTpl: { zh: "下载模板", en: "Template" },
-  ccPanelDownloadTplTitle: {
-    zh: "下载本插件支持的悲灵 v1.0.12 角色卡模板（xlsx）",
-    en: "Download the supported xlsx character-sheet template (悲灵 v1.0.12)",
-  },
-  ccPanelDownloadTpl2014: { zh: "2014 模板", en: "2014 sheet (Chinese)" },
-  ccPanelDownloadTpl2014Title: {
-    zh: "下载 5E2014 中文角色卡模板（悲灵 · 弗人 · 枭熊适配版）",
-    en: "Download the 2014 Chinese XLSX sheet (Belling · FullPeople · Owlbear-adapted)",
-  },
-  ccPanelDownloadTpl2024: { zh: "2024 模板", en: "2024 sheet (Chinese)" },
-  ccPanelDownloadTpl2024Title: {
-    zh: "下载 5E2024 中文角色卡模板（悲灵 · 弗人 · 枭熊适配版）",
-    en: "Download the 2024 Chinese XLSX sheet (Belling · FullPeople · Owlbear-adapted)",
-  },
   ccPanelVisibilityDm: { zh: "仅 DM 可见", en: "DMs only" },
   ccPanelVisibilityOwners: { zh: "DM 和指定玩家可见", en: "DMs and assigned players" },
   ccPanelMakePublic: { zh: "点击改为公开", en: "Make public" },
@@ -332,35 +309,6 @@ const TR: Dict = {
   ccPanelWriteFailed: { zh: "角色卡更新失败", en: "Could not update the character card" },
   ccPanelCloseFailed: { zh: "窗口关闭失败，请再试一次。", en: "Could not close the window. Please try again." },
   ccPanelClose: { zh: "关闭 (Esc)", en: "Close (Esc)" },
-  ccPanelDragHint: { zh: "拖拽 JSON / XLSX 到此处上传", en: "Drag JSON / XLSX here to upload" },
-  ccPanelChooseFile: { zh: "📁 选择文件", en: "📁 Choose File" },
-  ccPanelChooseFileTitle: {
-    zh: "打开本地文件选择器上传 JSON / XLSX 角色卡",
-    en: "Open local file picker to upload a JSON / XLSX character card",
-  },
-  // 2026-05-26 — preview entry points right below 选择文件.
-  ccPanelViewSample: { zh: "👁 查看示例", en: "👁 View Example" },
-  ccPanelViewSampleTitle: {
-    zh: "打开一份内置的示例角色卡（只读）",
-    en: "Open a bundled example character card (read-only)",
-  },
-  ccPanelPasteJson: { zh: "📋 粘贴 JSON", en: "📋 Paste JSON" },
-  ccPanelPasteJsonTitle: {
-    zh: "粘贴角色卡 JSON，确认后上传并添加到当前场景",
-    en: "Paste character card JSON, then confirm to upload and add it to the current scene",
-  },
-  ccPasteJsonModalTitle: { zh: "粘贴角色卡 JSON", en: "Paste Character Card JSON" },
-  ccPasteJsonHint: {
-    zh: "粘贴角色卡 JSON。点击“创建角色卡”后，会上传并添加到当前场景，默认向所有玩家显示。",
-    en: "Paste character card JSON. Create Card uploads it and adds it to the current scene, visible to all players by default.",
-  },
-  ccPasteJsonApply: { zh: "创建角色卡", en: "Create Card" },
-  ccPasteJsonApplying: { zh: "导入中…", en: "Importing…" },
-  ccPasteJsonCancel: { zh: "取消", en: "Cancel" },
-  ccPasteJsonInvalid: {
-    zh: "无效的 JSON（应为角色卡 schema，至少含 abilities 或 identity 字段）",
-    en: "Invalid JSON (expected a character-card schema with at least abilities or identity)",
-  },
   // Read-only badge shown on the preview card in cc-fullscreen.
   // 2026-05-26 — dropped "中文"/"Chinese" qualifier now that each
   // language has its own dedicated example (zh→本杰明, en→Benjamin
@@ -372,36 +320,9 @@ const TR: Dict = {
     zh: "未找到预览数据 —— 请回到角色卡面板重新点击「查看示例」或「粘贴 JSON」。",
     en: "No preview payload found — go back to the character card panel and click 'View Example' or 'Paste JSON' again.",
   },
-  ccPanelRefreshHint: {
-    zh: "每张卡片旁的 ↻ 可重新选择 JSON / XLSX 覆盖更新",
-    en: "Click ↻ next to a card to re-pick JSON / XLSX and overwrite",
-  },
+  ccPanelImport: { zh: "导入角色卡", en: "Import Character Card" },
   ccPanelEmpty: { zh: "从右侧选择一张角色卡", en: "Select a character card from the right" },
-  ccPanelEmpty2: { zh: "拖拽 JSON / XLSX 到右侧栏上传", en: "Drag JSON / XLSX onto the right rail to upload" },
   ccPanelMiniTitle: { zh: "角色卡面板", en: "Character Card Panel" },
-  ccPanelUploading: { zh: "⏳ 上传中…", en: "⏳ Uploading…" },
-  ccPanelUploaded: { zh: "已上传", en: "Uploaded" },
-  ccPanelUploadFailed: { zh: "上传失败", en: "Upload failed" },
-  ccPanelUploadHint: {
-    zh: "请检查：① 角色卡版本是否受支持（v1.0.12 即 2024 / v1.0.12-2014mode 即 2014 悲灵卡）；② 角色卡内是否嵌入了损坏 / 超大图片（先在 Excel 里删除图片再上传）。",
-    en: "Please check: (1) sheet version is supported (v1.0.12 = 2024 / v1.0.12-2014mode = 2014 悲灵 sheets); (2) no broken or oversized embedded images (remove images in Excel first, then re-upload).",
-  },
-  // 2026-09-14 — the panel accepts the suite's own exported .json as well
-  // as .xlsx, so the old "只支持 .xlsx 文件" rejection text was a lie.
-  ccPanelOnlySheet: { zh: "只支持 .json / .xlsx 文件", en: "Only .json / .xlsx files are supported" },
-  // The per-row ↻ refresh posts to /refresh, which re-parses an xlsx and
-  // has no JSON branch (PUT /data is the JSON replacement path).
-  ccPanelRefreshOnlyXlsx: {
-    zh: "刷新只支持 .xlsx 文件（JSON 请用「粘贴 JSON」或新建一张卡）",
-    en: "Refresh only supports .xlsx files (use Paste JSON or upload a new card for JSON)",
-  },
-  // Bulk upload no longer stops at the first bad file; it reports every
-  // file. {ok} / {fail} are replaced at the call site.
-  ccPanelUploadResult: { zh: "上传完成：{ok} 个成功，{fail} 个失败", en: "Upload finished: {ok} succeeded, {fail} failed" },
-  ccPanelRenderWarn: {
-    zh: "⚠ 卡片已保存，但旧版 HTML 渲染失败（在面板内查看不受影响）",
-    en: "⚠ Card saved, but the legacy HTML render failed (in-panel viewing is unaffected)",
-  },
   ccPanelGroupUngrouped: { zh: "未分组", en: "Ungrouped" },
   ccPanelGroupMove: { zh: "移动到分组…", en: "Move to group…" },
   ccPanelGroupPrompt: {
@@ -410,19 +331,15 @@ const TR: Dict = {
   },
   ccPanelGroupNone: { zh: "（无）", en: "(none)" },
   ccPanelOlderVersions: { zh: "旧版本（{n}）", en: "Older versions ({n})" },
-  ccPanelRefreshed: { zh: "已刷新", en: "Refreshed" },
-  ccPanelRefreshFailed: { zh: "刷新失败", en: "Refresh failed" },
   ccPanelEmpty3: {
-    zh: "还没有角色卡\n拖拽 JSON / XLSX 到左侧上传",
-    en: "No character cards yet.\nDrag JSON to the panel to upload.",
+    zh: "还没有角色卡",
+    en: "No character cards yet",
   },
   ccPanelNoCards: { zh: "暂无角色卡", en: "No character cards" },
-  ccPanelRefreshTitle: { zh: "从最新的 JSON 重新加载", en: "Reload from the latest JSON" },
+  ccPanelEdit: { zh: "编辑", en: "Edit" },
+  ccPanelUpdate: { zh: "更新", en: "Update" },
+  ccPanelExcel: { zh: "Excel", en: "Excel" },
   ccPanelDeleteTitle: { zh: "删除", en: "Delete" },
-  ccPanelDeleteConfirm: { zh: "删除", en: "Delete" },
-  ccPanelMinAgo: { zh: "分钟前", en: " min ago" },
-  ccPanelHourAgo: { zh: "小时前", en: " h ago" },
-  ccPanelDayAgo: { zh: "天前", en: " d ago" },
   ccPanelJustNow: { zh: "刚刚", en: "just now" },
 
   // === Search bar ===

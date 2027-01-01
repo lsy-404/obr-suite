@@ -1,0 +1,2 @@
+.editor iframe { flex: 1; min-height: 0; width: 100%; border: 0; }
+.editor .head .error { flex: 0 1 auto; padding: 0; }
