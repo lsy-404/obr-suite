@@ -1,4 +1,4 @@
-# 全能套装
+# 命运狭间
 
 在浏览器里直接使用的 5E 跑团网站：房间、地图、棋子、迷雾、骰子、先攻、战斗、背包、角色卡和不全书都在一个 Cloudflare Worker 里。跑团功能基于 [FullPeople/obr-suite](https://github.com/FullPeople/obr-suite)。
 

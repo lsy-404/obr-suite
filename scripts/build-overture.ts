@@ -38,7 +38,7 @@ const withSso = { input: 'sso', equals: true }, unlessKept = { input: 'keep_logi
 const tag = process.env.RELEASE_TAG || `v${json(join(root, 'package.json')).version}`;
 const repo = `https://github.com/${process.env.GITHUB_REPOSITORY || 'FullPeople/obr-suite'}`;
 writeFileSync(join(out, 'overture.json'), JSON.stringify({
-  schema: 2, id: 'obr-suite', name: '全能套装',
+  schema: 2, id: 'obr-suite', name: '命运狭间',
   summary: l('运行在 Cloudflare Workers 上的 5E 跑团网站', 'A 5E virtual tabletop website on Cloudflare Workers'),
   homepage: repo, issues: { url: `${repo}/issues/new` },
   version: tag.replace(/^v/, ''), tag, buildTime: process.env.BUILD_TIME || new Date().toISOString(),

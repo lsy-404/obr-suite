@@ -37,7 +37,7 @@ export function SignIn({ config, onDone, onGuest }: { config: CloudConfig; onDon
     if (current === attempt.current) setMessage("登录未完成");
   };
   return <div class="sheet signin">
-    <h1>全能套装</h1>
+    <h1>命运狭间</h1>
     {config.sso && <button class="primary" onClick={() => void sso()}>{config.sso.name}</button>}
     {config.password && <form onSubmit={e => { e.preventDefault(); void submit("login"); }}>
       <input value={name} onInput={e => setName(e.currentTarget.value)} placeholder="用户名" aria-label="用户名" autocomplete="username" maxLength={24} />
